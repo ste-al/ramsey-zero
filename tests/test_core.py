@@ -374,7 +374,8 @@ def test_known_table_is_consistent():
     assert known.describe([5, 5], 42)[0] == "known" and known.describe([5, 5], 43)[0] == "record"
     assert known.describe([5, 5], 46)[0] == "impossible" and known.describe([7, 30], 100)[0] == "unknown"
     assert known.describe([5, 7], 80)[0] == "record" and known.describe([3, 17], 92)[0] == "known"
-    assert known.describe([3, 5, 5], 121)[0] == "known" and known.describe([3, 4, 8], 193)[0] == "record"
+    assert known.describe([3, 5, 5], 139)[0] == "known" and known.describe([3, 4, 8], 193)[0] == "record"
+    assert known.describe([3, 18], 100)[0] == "known" and known.describe([3, 18], 101)[0] == "record"
 
 
 # ------------------------------------------------------------------ the solver

@@ -267,7 +267,7 @@ print(to_graph6(G), verify(res.coloring, [4, 5]))
   `Engine`, and the space constructors `circulant_space`, `cayley_space`, `abelian_group`,
   `metacyclic_group`, `symmetric_catalogue`, `extension_space`, `full_space`.
 
-## Status of the problem (18 November 2026)
+## Status of the problem (22 November 2026)
 
 From Radziszowski's dynamic survey DS1.18 (24 April 2026) and everything posted since that
 could be traced to a paper or a public witness file. `ramsey_zero/known.py` holds the same
@@ -282,7 +282,7 @@ values with sources; the program uses them only for reporting.
 | R(3,13) | 61 | 68 | lower bound: AlphaEvolve, 2026 |
 | R(3,14), R(3,15), R(3,16) | 67, 74, 82 | 77, 87, 97 | |
 | R(3,17) | 93 | 109 | lower bound: Wang, May 2026 (92 had stood since 1994) |
-| R(3,18) | 100 | 120 | lower bound: AlphaEvolve, 2026 |
+| R(3,18) | 101 | 120 | lower bound: Galyavin, Nov 2026, extending AlphaEvolve's 99-vertex graph |
 | R(3,19), R(3,20) | 106, 111 | 132, 145 | |
 | R(3,21), R(3,22), R(3,23) | 122, 131, 139 | 157, 171, 185 | |
 | R(3,24) ... R(3,49) | 151 ... 411 | | circulants, Coniglio et al., Aug 2026 |
@@ -290,6 +290,7 @@ values with sources; the program uses them only for reporting.
 | R(4,7), R(4,8), R(4,9) | 49, 59, 73 | 58, 79, 105 | |
 | R(4,10), R(4,11), R(4,12) | 92, 102, 128 | 135, 170, 210 | |
 | R(4,13) ... R(4,16) | 139, 148, 163, 174 | | AlphaEvolve and Wang, 2026 |
+| R(4,18) | 212 | | Galyavin, Nov 2026 |
 | R(4,20) | 252 | | Yu, Aug 2026 |
 | R(5,5) | 43 | 46 | conjectured to be 43 |
 | R(5,6), R(5,7), R(5,8) | 59, 80, 101 | 85, 133, 193 | |
@@ -306,7 +307,8 @@ values with sources; the program uses them only for reporting.
 | R(3,3,9) ... R(3,3,15) | 133, 150, 183, 203, 232, 267, 278 | | all but k = 10 raised by circulants (Dauth, Oct 2026) |
 | R(3,4,4), R(3,4,5) | 55, 89 | 77, 157 | upper bound for R(3,4,5): Boza 2026 |
 | R(3,4,6) ... R(3,4,9) | 117, 152, 193, 242 | | 193 is just the formula 4 R(4,7) - 3 |
-| R(3,5,5), R(3,5,6), R(3,5,7) | 139, 181, 241 | | 241 is just the formula 4 R(3,3,6) - 3 |
+| R(3,5,5), R(3,5,6), R(3,5,7) | 140, 192, 267 | | Courties, Nov 2026, by composing smaller colourings (survey: 139, 181, 241) |
+| R(4,5,5) | 241 | | Courties, Nov 2026 |
 | R(4,4,4) | 128 | 229 | lower bound from 1982 (cubic residues mod 127); upper: Boza 2026 |
 | R(3,3,3,3) | 51 | 62 | lower bound from 1973 |
 | R(3,3,3,4), R(3,3,3,5) | 97, 162 | 149, - | the published construction for 162 cannot be reproduced from public data |
@@ -318,8 +320,9 @@ unrefereed upper bounds, because an upper bound makes it refuse to search.
 
 **What happened in 2026.** Most new lower bounds came from AI-assisted search: AlphaEvolve
 (R(3,13), R(3,18), R(4,13) to R(4,20)), coding agents (R(3,17) >= 93, R(6,8) >= 135,
-R(8,10) >= 345, R(7,12) >= 420), and exact searches over circulant colourings (R(3,24) to
-R(3,49); R(3,3,9) to R(3,3,15)). The recipe behind most two-colour records: take the
+R(8,10) >= 345, R(7,12) >= 420, R(3,18) >= 101, R(4,18) >= 212), exact searches over
+circulant colourings (R(3,24) to R(3,49); R(3,3,9) to R(3,3,15)), and compositions of
+smaller colourings for three or more colours (Courties: R(3,5,5) >= 140 and others). The recipe behind most two-colour records: take the
 published record graph, add one vertex, repair by local search. The `ramsey-witnesses`
 project (github.com/chrispbsmolen/ramsey-witnesses) re-checks a public witness graph for
 every bound in the survey.
@@ -335,8 +338,8 @@ has a gap. The numbers come from 2 to 10 minute runs on a 2-core VM; a desktop w
 
 **Contributions available now**
 
-* **R(3,23) >= 139 now has a public witness.** The survey lists this bound, but no graph for
-  it was public (ramsey-witnesses, 16 Nov 2026: "still no file"). This program finds one in
+* **R(3,23) >= 139 now has a public witness**, accepted by the ramsey-witnesses project on
+  22 Nov 2026 (issue #1). Before, no graph for this survey bound was public. This program finds one in
   about 2 minutes with two workers: a circulant on 138 vertices,
   `certificates/R3-23_n138.txt` (graph6: `certificates/R3-23_n138.g6`), checked by the C
   recount, the independent verifier and networkx.
@@ -367,7 +370,7 @@ R(3,3,7) on 84 (reaches 80), R(3,3,8) on 102 (98), R(3,4,5) on 88 (81), R(3,4,6)
 (104), R(3,3,3,4) on 96 (86) and R(3,5,5) on 138 (121).
 
 **Tested, not promising here.** Multicolour bounds that come only from a formula (R(3,4,8)
->= 193, R(3,5,7) >= 241) or from 2015 two-colour constructions (R(3,4,7) >= 152, R(3,4,9)
+>= 193; R(3,5,7) was such a case until Courties raised it to 267) or from 2015 two-colour constructions (R(3,4,7) >= 152, R(3,4,9)
 >= 242, R(3,3,10) >= 150, R(3,3,16) >= 291): the solver stalls 20 to 35 vertices below
 them. Exoo-style linear colourings (colour depends only on j - i): a quick prototype stalled
 below the circulants, so it is not included.
