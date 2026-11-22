@@ -438,6 +438,32 @@ def test_graph6_and_smaller_starting_colourings():
     assert res.solved and res.route == "ascend" and verify(res.coloring, [4, 5])["valid"]
 
 
+def test_loader_reads_witness_formats():
+    """Formats used by other projects: gzip, colour matrices numbered from 1 with 0 on the
+    diagonal (Exoo, ramsey-witnesses), and numpy-printed 0/1 matrices (AlphaEvolve)."""
+    import gzip
+    from ramsey_zero.verify import graph_of, load_coloring, load_colorings, to_graph6
+    col = solve([3, 3, 4], 29, time=30, verbose=False, seed=2).coloring
+    n = col.shape[0]
+    with tempfile.TemporaryDirectory() as d:
+        cm = os.path.join(d, "x.colormat.gz")       # colours 1..3, 0 on the diagonal
+        with gzip.open(cm, "wt") as f:
+            for i in range(n):
+                f.write("".join("0" if i == j else str(int(col[i, j]) + 1) for j in range(n)) + "\n")
+        assert np.array_equal(load_colorings(cm)[0], col) and np.array_equal(load_coloring(cm)[0], col)
+        two = solve([4, 5], 24, time=30, verbose=False, seed=4).coloring
+        A = graph_of(two, 0)
+        npm = os.path.join(d, "R(4, 5) >= 25.txt")   # numpy-printed adjacency matrix
+        with open(npm, "w") as f:
+            f.write("[" + "\n ".join("[" + " ".join(str(int(v)) for v in row) + "]" for row in A) + "]\n")
+        g6 = os.path.join(d, "x.g6.gz")
+        with gzip.open(g6, "wt") as f:
+            f.write(to_graph6(A) + "\n")
+        for path in (npm, g6):
+            got = load_colorings(path)[0]
+            assert np.array_equal(graph_of(got, 0), A) and verify(got, [4, 5])["valid"]
+
+
 def test_compare_finds_relabelled_and_complemented_copies():
     try:
         import networkx  # noqa: F401

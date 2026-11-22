@@ -219,7 +219,7 @@ code on the same instances, and only measured wins were kept.
 
 ## Validation
 
-`python tests/test_core.py` runs 30 tests in about a minute. The main ones:
+`python tests/test_core.py` runs 31 tests in about a minute. The main ones:
 
 * The C clique counter against brute force over all subsets; the symmetric counting formula
   against full counts; the incremental bookkeeping of every local-search mode against
@@ -255,8 +255,10 @@ print(to_graph6(G), verify(res.coloring, [4, 5]))
   `known="warn"` / `--ignore-known`, `exact=False` / `--no-exact`.
 * `--init FILE`: a colouring on `n` vertices starts the local search there; valid colourings
   on `n-1` vertices are handed to the ascend route, which extends them by one vertex and
-  repairs. The file can be a certificate or a graph6 file with one graph per line (edges are
-  colour 0), so published graphs such as McKay's `r46_35some.g6` can be extended directly.
+  repairs. The file can be a certificate, a plain colour matrix (also numbered from 1 with 0
+  on the diagonal, as in the ramsey-witnesses files), a graph6 file with one graph per line,
+  or a numpy-printed 0/1 matrix (AlphaEvolve's files), optionally gzipped. For graphs, edges
+  are colour 0. So published graphs such as McKay's `r46_35some.g6` can be extended directly.
 * `compare FILE KNOWN.g6` reports whether the graph of colour 0 (or its complement) is
   isomorphic to a graph in a graph6 file. It needs `pip install networkx`.
 * Your runs write certificates to `results/R<ks>_n<n>.txt` (the ones found while testing

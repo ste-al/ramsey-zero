@@ -7,6 +7,7 @@ iff omega(colour c) < k_c for every c.
 """
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import time
@@ -229,38 +230,64 @@ def save_coloring(path, col, ks, meta=None):
             f.write("".join("-" if j == i else str(int(col[i, j])) for j in range(n)) + "\n")
 
 
-def load_colorings(path):
-    """All colourings in a file: a certificate written by save_coloring (one colouring), or
-    a graph6 file with one graph per line (two colours: edges = colour 0)."""
-    with open(path) as f:
-        lines = [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
-    if lines and (str(path).lower().endswith(".g6") or not any(ch in "-." for ch in lines[0])
-                  and any(ch not in "0123456789" for ch in lines[0])):
-        return [coloring_from_graph(from_graph6(ln)) for ln in lines if not ln.startswith(">>")]
-    return [load_coloring(path)[0]]
+def _lines(path):
+    """Text lines of a file, gzip-compressed or not."""
+    opener = gzip.open if str(path).lower().endswith(".gz") else open
+    with opener(path, "rt") as f:
+        return f.read().splitlines()
 
 
-def load_coloring(path):
-    """(colouring, header) from a certificate; a graph6 file gives its first graph."""
-    if str(path).lower().endswith(".g6"):
-        return load_colorings(path)[0], {"format": "graph6"}
-    rows, header = [], {}
-    with open(path) as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            if line.startswith("#"):
-                try:
-                    header = json.loads(line[1:].strip())
-                except json.JSONDecodeError:
-                    pass
-                continue
-            rows.append(line)
+def _matrix_rows(rows):
+    """Colour matrix from rows of digits.  Accepts this program's certificates ('-' on the
+    diagonal) and plain colour matrices such as Exoo's and the ramsey-witnesses files, which
+    put 0 on the diagonal and may number the colours from 1."""
     n = len(rows)
     col = np.full((n, n), -1, dtype=np.int8)
     for i, row in enumerate(rows):
+        if len(row) != n:
+            raise ValueError(f"row {i} has {len(row)} entries, expected {n}")
         for j, ch in enumerate(row):
-            if ch not in "-.":
+            if ch not in "-." and i != j:
                 col[i, j] = int(ch)
-    return col, header
+    off = col[~np.eye(n, dtype=bool)]
+    if n > 1 and off.min() == 1 and all(rows[i][i] == "0" for i in range(n)):
+        col[~np.eye(n, dtype=bool)] -= 1        # colours numbered 1..r
+    return col
+
+
+def load_colorings(path):
+    """All colourings in a file (plain or .gz):
+      * a certificate written by save_coloring, or any n x n matrix of colour digits;
+      * graph6, one graph per line (two colours: edges = colour 0);
+      * a numpy-printed 0/1 adjacency matrix with brackets (AlphaEvolve's files; edges = colour 0)."""
+    lines = [ln.strip() for ln in _lines(path)]
+    body = [ln for ln in lines if ln and not ln.startswith("#")]
+    if not body:
+        raise ValueError(f"{path}: no colouring found")
+    if body[0].startswith("[") and all(set(ln) <= set("[]01 ,") for ln in body):   # numpy-printed matrix
+        bits = [int(ch) for ch in "".join(body) if ch in "01"]
+        n = int(round(len(bits) ** 0.5))
+        if n * n != len(bits):
+            raise ValueError(f"{path}: not a square 0/1 matrix")
+        return [coloring_from_graph(np.array(bits, dtype=np.int8).reshape(n, n))]
+    name = str(path).lower()
+    if name.endswith((".g6", ".g6.gz", ".g6.txt")) or (not any(ch in "-." for ch in body[0])
+                                                       and any(ch not in "0123456789" for ch in body[0])):
+        return [coloring_from_graph(from_graph6(ln)) for ln in body if not ln.startswith(">>")]
+    return [_matrix_rows(body)]
+
+
+def load_coloring(path):
+    """(colouring, header) from a certificate; other formats give their first colouring."""
+    lines = [ln.strip() for ln in _lines(path)]
+    header = {}
+    for ln in lines:
+        if ln.startswith("#"):
+            try:
+                header = json.loads(ln[1:].strip())
+            except json.JSONDecodeError:
+                pass
+    body = [ln for ln in lines if ln and not ln.startswith("#")]
+    if body and all(ch in "0123456789-." for ch in body[0]) and len(body) == len(body[0]):
+        return _matrix_rows(body), header
+    return load_colorings(path)[0], header or {"format": "graph6 or numpy matrix"}
