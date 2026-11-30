@@ -8,7 +8,7 @@ the search cannot know by itself:
   * a colouring it found would BEAT the best published lower bound (worth double-checking
     against the current literature and reporting).
 
-State of 22 November 2026.  Sources:
+State of 30 November 2026.  Sources:
   S. Radziszowski, "Small Ramsey Numbers", Electronic J. Combinatorics, Dynamic Survey DS1,
     revision 18 (24 April 2026) -- the base for everything not listed below;
   A. Nagda, P. Raghavan, A. Thakurta, arXiv:2603.09172 (AlphaEvolve, March-April 2026):
@@ -25,6 +25,12 @@ State of 22 November 2026.  Sources:
   J. Courties, github.com/JuloJC/multicolour-ramsey-numbers (Nov 2026): R(3,5,5) >= 140,
     R(3,5,6) >= 192, R(3,5,7) >= 267, R(4,5,5) >= 241, R(3,4,5,5) >= 770;
   ste-al (RamseyZero), first public witness for R(3,23) >= 139 (Nov 2026);
+  R(3,23) >= 140: a 139-vertex graph built from the 150-vertex R(3,24) certificate of
+    arXiv:2608.18769 by deleting 11 vertices and changing 9 edges, in this repository as
+    certificates/R3-23_n139.g6 (30 Nov 2026);
+  E. Kuznetsov, witnesses accepted by ramsey-witnesses (22 Nov 2026): R(4,16) >= 178,
+    R(5,13) >= 235, R(5,15) >= 292, R(5,16) >= 323;
+  ramsey-witnesses (29 Nov 2026): R(3,3,3,7) >= 259, built from a survey construction;
   L. Dauth, ramsey-neighbourhood-counting (Oct 2026): R(3,3,k) for k = 9, 11..15;
   L. Boza, arXiv:2603.10851 (March 2026): R(4,4,4) <= 229, R(3,4,5) <= 157, R(3,3,6) <= 91;
   V. Angeltveit, Electron. J. Combin. 32(4) P4.30 (2025): R(3,10) <= 41.
@@ -53,18 +59,18 @@ LOWER = {
     # R(3,k)
     (3, 10): 40, (3, 11): 47, (3, 12): 53, (3, 13): 61, (3, 14): 67, (3, 15): 74,
     (3, 16): 82, (3, 17): 93, (3, 18): 101, (3, 19): 106, (3, 20): 111, (3, 21): 122,
-    (3, 22): 131, (3, 23): 139,
+    (3, 22): 131, (3, 23): 140,
     # R(4,k)
     (4, 6): 36, (4, 7): 49, (4, 8): 59, (4, 9): 73, (4, 10): 92, (4, 11): 102, (4, 12): 128,
-    (4, 13): 139, (4, 14): 148, (4, 15): 163, (4, 16): 174, (4, 17): 200, (4, 18): 212,
+    (4, 13): 139, (4, 14): 148, (4, 15): 163, (4, 16): 178, (4, 17): 200, (4, 18): 212,
     (4, 19): 219, (4, 20): 252, (4, 21): 252, (4, 22): 314,
     # R(5,k)
     (5, 5): 43, (5, 6): 59, (5, 7): 80, (5, 8): 101, (5, 9): 133, (5, 10): 149, (5, 11): 183,
-    (5, 12): 203, (5, 13): 233, (5, 14): 267, (5, 15): 275, (5, 17): 388, (5, 18): 396,
-    (5, 19): 411, (5, 20): 424, (5, 21): 445,
+    (5, 12): 203, (5, 13): 235, (5, 14): 267, (5, 15): 292, (5, 16): 323, (5, 17): 388, (5, 18): 396,
+    (5, 19): 411, (5, 20): 424, (5, 21): 445, (5, 22): 492,
     # R(6,k), R(7,k), R(8,k)
     (6, 6): 102, (6, 7): 115, (6, 8): 135, (6, 9): 183, (6, 10): 204, (6, 11): 262, (6, 12): 294,
-    (6, 13): 347, (6, 14): 401, (6, 16): 454,
+    (6, 13): 347, (6, 14): 401, (6, 15): 401, (6, 16): 454,
     (7, 7): 205, (7, 8): 219, (7, 9): 252, (7, 10): 292, (7, 11): 405, (7, 12): 420, (7, 13): 513,
     (8, 8): 282, (8, 9): 329, (8, 10): 345, (8, 11): 457, (8, 12): 521,
     # three colours
@@ -75,7 +81,7 @@ LOWER = {
     (3, 5, 5): 140, (3, 5, 6): 192, (3, 5, 7): 267, (3, 6, 6): 338,
     (4, 4, 4): 128, (4, 5, 5): 241, (5, 5, 5): 454,
     # four and five colours
-    (3, 3, 3, 3): 51, (3, 3, 3, 4): 97, (3, 3, 3, 5): 162, (3, 3, 4, 4): 174, (3, 4, 4, 4): 381,
+    (3, 3, 3, 3): 51, (3, 3, 3, 4): 97, (3, 3, 3, 5): 162, (3, 3, 3, 7): 259, (3, 3, 4, 4): 174, (3, 4, 4, 4): 381,
     (3, 3, 3, 10): 513, (4, 4, 4, 4): 634, (3, 4, 5, 5): 770,
     (3, 3, 3, 3, 3): 162,
 }
