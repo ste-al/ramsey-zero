@@ -28,6 +28,8 @@ State of 30 November 2026.  Sources:
   R(3,23) >= 140: a 139-vertex graph built from the 150-vertex R(3,24) certificate of
     arXiv:2608.18769 by deleting 11 vertices and changing 9 edges, in this repository as
     certificates/R3-23_n139.g6 (30 Nov 2026);
+  R(3,23) >= 141: a 140-vertex graph obtained from that 139-vertex graph by deleting 3 edges,
+    adding 5 and adding a vertex with 21 neighbours, certificates/R3-23_n140.g6 (30 Nov 2026);
   E. Kuznetsov, witnesses accepted by ramsey-witnesses (22 Nov 2026): R(4,16) >= 178,
     R(5,13) >= 235, R(5,15) >= 292, R(5,16) >= 323;
   ramsey-witnesses (29 Nov 2026): R(3,3,3,7) >= 259, built from a survey construction;
@@ -59,7 +61,7 @@ LOWER = {
     # R(3,k)
     (3, 10): 40, (3, 11): 47, (3, 12): 53, (3, 13): 61, (3, 14): 67, (3, 15): 74,
     (3, 16): 82, (3, 17): 93, (3, 18): 101, (3, 19): 106, (3, 20): 111, (3, 21): 122,
-    (3, 22): 131, (3, 23): 140,
+    (3, 22): 131, (3, 23): 141,
     # R(4,k)
     (4, 6): 36, (4, 7): 49, (4, 8): 59, (4, 9): 73, (4, 10): 92, (4, 11): 102, (4, 12): 128,
     (4, 13): 139, (4, 14): 148, (4, 15): 163, (4, 16): 178, (4, 17): 200, (4, 18): 212,

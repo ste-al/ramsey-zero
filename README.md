@@ -287,7 +287,7 @@ values with sources; the program uses them only for reporting.
 | R(3,18) | 101 | 120 | lower bound: Galyavin, Nov 2026, extending AlphaEvolve's 99-vertex graph |
 | R(3,19), R(3,20) | 106, 111 | 132, 145 | |
 | R(3,21), R(3,22) | 122, 131 | 157, 171 | |
-| R(3,23) | 140 | 185 | 139-vertex graph in `certificates/R3-23_n139.g6` (30 Nov 2026; survey: 139) |
+| R(3,23) | 141 | 185 | 140-vertex graph in `certificates/R3-23_n140.g6` (30 Nov 2026; survey: 139) |
 | R(3,24) ... R(3,49) | 151 ... 411 | | circulants, Coniglio et al., Aug 2026 |
 | R(4,6) | 36 | 40 | 37 graphs on 35 vertices known (Exoo 2012), "there could be more" |
 | R(4,7), R(4,8), R(4,9) | 49, 59, 73 | 58, 79, 105 | |
@@ -341,11 +341,13 @@ has a gap. The numbers come from 2 to 10 minute runs on a 2-core VM; a desktop w
 
 **Contributions available now**
 
-* **R(3,23) >= 140.** `certificates/R3-23_n139.g6` is a graph on 139 vertices with no
-  triangle and no independent set of 23 vertices, one more than the survey's 139. It was
-  built from the 150-vertex R(3,24) certificate of Coniglio et al. by deleting 11 vertices
-  and changing 9 edges (details in `certificates/R3-23_n139.txt`), not by RamseyZero. It
-  passes RamseyZero's C counter, its pure-Python verifier and the ramsey-witnesses checker.
+* **R(3,23) >= 141.** `certificates/R3-23_n140.g6` is a graph on 140 vertices with no
+  triangle and no independent set of 23 vertices, two more than the survey's 139. It extends
+  `certificates/R3-23_n139.g6` (R(3,23) >= 140), which was built from the 150-vertex R(3,24)
+  certificate of Coniglio et al. by deleting 11 vertices and changing 9 edges; the 140-vertex
+  graph changes 8 more edges and adds a vertex with 21 neighbours. Details are in the two
+  `.txt` certificates. Both graphs pass RamseyZero's C counter, its pure-Python verifier and
+  the ramsey-witnesses checker.
 * **R(3,23) >= 139 now has a public witness**, accepted by the ramsey-witnesses project on
   22 Nov 2026 (issue #1). Before, no graph for this survey bound was public. This program finds one in
   about 2 minutes with two workers: a circulant on 138 vertices,
@@ -359,7 +361,7 @@ has a gap. The numbers come from 2 to 10 minute runs on a 2-core VM; a desktop w
 
 | target | why | command |
 |---|---|---|
-| R(3,22) on 131, R(3,21) on 122, R(3,23) on 140 | a circulant on 138 works for (3,23), and deleting vertices from a bigger record graph gave 139 (see above). The 2026 circulant study covered R(3,24) to R(3,49) only. In 10 minutes the circulants on 131 were neither found nor ruled out. Each symmetric space is a finite job: a find is a new bound, exhaustion rules that symmetry out | `solve 3 22 --n 131 --routes sym --time 86400 --jobs 0` |
+| R(3,22) on 131, R(3,21) on 122, R(3,23) on 141 | a circulant on 138 works for (3,23), and editing record graphs gave 139 and 140 (see above). The 2026 circulant study covered R(3,24) to R(3,49) only. In 10 minutes the circulants on 131 were neither found nor ruled out. Each symmetric space is a finite job: a find is a new bound, exhaustion rules that symmetry out | `solve 3 22 --n 131 --routes sym --time 86400 --jobs 0` |
 | R(3,17) on 92, then 93 | the record 93 rests on one graph, found by AI agents in May 2026. The circulant on 91 takes seconds; `climb` then extends it by a vertex and repairs, the recipe behind most 2026 records | `climb 3 17 --from 91 --to 93 --time-per-n 86400 --jobs 0` |
 | R(4,6) on 36 from every known 35-vertex graph | the same recipe, started from all 37 published graphs plus yours | `solve 4 6 --n 36 --init r46_35some.g6 --time 86400 --jobs 0` |
 | R(3,3,6) on 60, then 61 | reaches 59 in seconds. The record 61 comes from a 2015 paper whose three-colour bounds were mostly derived from two-colour graphs; a direct circulant search beat that paper's R(3,3,k) bounds for k = 11 to 15 in October 2026 | `climb 3 3 6 --from 59 --to 62 --time-per-n 86400 --jobs 0` |
@@ -385,9 +387,10 @@ below the circulants, so it is not included.
 
 ## Limits
 
-* **No new bound from RamseyZero itself.** Everything it found matches the literature; its
-  one new contribution is a public witness for R(3,23) >= 139. The 139-vertex witness for
-  R(3,23) >= 140 in `certificates/` was built by hand from a published graph. The unmatched records above have no colouring in any
+* **No new bound from the searches reported here.** Everything they found matches the
+  literature; their one new contribution is a public witness for R(3,23) >= 139. The R(3,23)
+  witnesses on 139 and 140 vertices in `certificates/` were obtained by editing published
+  graphs (see their certificates). The unmatched records above have no colouring in any
   of the symmetric spaces the catalogue could decide, and local search stalls a few
   violations short on the closest ones.
 * **Breadth costs time.** A winning space usually needs about a second of search of its
