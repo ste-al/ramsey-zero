@@ -59,6 +59,16 @@ def test_counter_matches_brute_force():
         assert count_monochromatic(col, ks).tolist() == brute_counts(col, ks)
 
 
+def test_large_forbidden_clique_in_local_search():
+    sp = circulant_space(67)
+    e = Engine(67, [67, 3], seed=2)
+    e.set_space(sp)
+    assert e.set_coloring(sp.coloring_from_x(np.zeros(sp.V)))
+    assert e.counts().tolist() == [1, 0]
+    assert e.search(maxit=1, nsample=1, time_limit=None).solved
+    assert count_monochromatic(e.best(), [67, 3]).tolist() == [0, 0]
+
+
 def test_vertex_counts():
     for _ in range(10):
         n, ks = 11, [3, 4]
@@ -259,6 +269,27 @@ def test_orbit_search_restart_keeps_completeness():
     assert ox.status == OrbitSearch.EXHAUSTED and restarts >= 3
 
 
+def test_trial_orbit_cliques_and_asymmetric_frozen_base():
+    from ramsey_zero.spaces import Space, group_space
+    # S4 on these vertices. Colouring its six edges at once creates a clique
+    # whose interior and representative edge straddle several bitset words.
+    vertices = [0, 64, 128, 129]
+    cycle, swap = np.arange(130), np.arange(130)
+    cycle[vertices] = vertices[1:] + vertices[:1]
+    swap[vertices[:2]] = vertices[1::-1]
+    sp = group_space(130, [cycle, swap])
+    assert OrbitSearch(sp, [4, 2], degree_caps=False).status == OrbitSearch.EXHAUSTED
+
+    # The second tied edge closes a triangle with frozen edges. The first cannot see it.
+    base = np.ones((5, 5), np.int8)
+    base[2, 4] = base[4, 2] = base[3, 4] = base[4, 3] = 0
+    np.fill_diagonal(base, -1)
+    sp = Space(5, [[(0, 1), (2, 3)]], False, base=base)
+    ox = OrbitSearch(sp, [3, 7])
+    assert ox.run(None) == OrbitSearch.FOUND
+    assert np.array_equal(ox.solution(), base) and verify(ox.solution(), [3, 7])["valid"]
+
+
 def test_orbit_search_reproduces_circulant_ramsey_numbers():
     """Published values RC(k,l): a circulant colouring exists on RC-1 vertices and on none of
     RC, RC+1, RC+2 (Harborth & Krause 2003; Coniglio et al. 2026)."""
@@ -316,6 +347,41 @@ def test_recursive_upper_bounds():
     assert upper_bound([2, 7]) == 7 and upper_bound([5]) == 5
     # only an upper bound where the recursion is not tight (true values 18, 25, <=46)
     assert upper_bound([3, 6]) == 19 and upper_bound([4, 5]) == 31 and upper_bound([5, 5]) == 62
+
+
+def test_order_limited_bounds_and_large_degree_caps():
+    from ramsey_zero.exact import degree_bounds
+    for ks in itertools.combinations_with_replacement(range(2, 6), 3):
+        bound = upper_bound(ks)
+        for n in {1, 8, 24, bound - 1, bound, bound + 1}:
+            assert upper_bound(ks, max_n=n) == (bound if bound <= n else None)
+            assert degree_bounds(ks, n) == [min(n - 1, d) for d in degree_bounds(ks)]
+    ks = [20, 20]
+    assert max(degree_bounds(ks)) > 2**31
+    for search in (ExactSearch(ks, 12), OrbitSearch(circulant_space(12), ks)):
+        assert search.run(None) == search.FOUND and verify(search.solution(), ks)["valid"]
+
+
+def test_exact_budgets_and_terminal_results():
+    ex = ExactSearch([3, 3], 5)
+    assert ex.run(0) == ex.RUNNING and ex.nodes == 0
+    for _ in range(100):
+        before = ex.nodes
+        ex.run(None, max_nodes=1)
+        assert ex.nodes - before <= 1
+        if ex.status != ex.RUNNING:
+            break
+    assert ex.status == ex.FOUND and verify(ex.solution(), [3, 3])["valid"]
+    for n in (1, 5):
+        res = solve([3, 3], n, routes=(), time=1, verbose=False)
+        assert res.solved and res.route == "exact" and res.verification["valid"]
+    sp = circulant_space(1)
+    assert sp.V == 0 and OrbitSearch(sp, [3, 3]).status == OrbitSearch.FOUND
+    ox = OrbitSearch(circulant_space(43), [5, 5])
+    assert ox.run(None, max_nodes=10) == ox.RUNNING and ox.run_nodes == 10
+    ox.restart(13)
+    assert ox.nodes == 10 and ox.run_nodes == 0
+    assert ox.run(None, max_nodes=1) == ox.RUNNING and ox.nodes == 11
 
 
 def _brute_exists(ks, n):
@@ -419,6 +485,34 @@ def test_init_and_best_near_solution():
     assert again.solved and again.route == "init"
 
 
+def test_resuming_one_vertex_extensions():
+    from unittest.mock import patch
+    rz = RamseyZero([3, 3], 5, Config(routes=("ascend",), verbose=False))
+    base = circulant_space(5).coloring_from_x([0, 1])[:-1, :-1]
+    run = OrbitSearch.run
+    # Deterministic short slices: no individual call can assign all four new edges.
+    with patch.object(OrbitSearch, "run", lambda ox, time_limit, max_nodes=0: run(ox, time_limit, 1)):
+        assert rz.extend_exact(base, 0) is None
+        for _ in range(32):
+            col = rz.extend_exact(base.copy(), 1)
+            if col is not None:
+                break
+    assert col is not None and np.array_equal(col[:-1, :-1], base) and verify(col, [3, 3])["valid"]
+
+
+def test_initial_colouring_list_and_saved_score():
+    good = circulant_space(5).coloring_from_x([0, 1])
+    bad = np.zeros_like(good)
+    np.fill_diagonal(bad, -1)
+    opts = dict(exact=False, routes=(), time=1, verbose=False)
+    for start in ([bad, good], good.tolist()):
+        res = solve([3, 3], 5, init=start, **opts)
+        assert res.solved and res.route == "init" and np.array_equal(res.coloring, good)
+    res = solve([3, 3], 5, init=bad, **opts)
+    assert np.array_equal(res.best_coloring, bad) and res.best_score == 10
+    assert not solve([3, 3], 5, init=good + 0.25, **opts).solved
+
+
 def test_graph6_and_smaller_starting_colourings():
     from ramsey_zero.verify import coloring_from_graph, from_graph6, graph_of, load_colorings, to_graph6
     for n in (1, 2, 7, 30, 63, 64, 100):
@@ -430,7 +524,7 @@ def test_graph6_and_smaller_starting_colourings():
     with tempfile.TemporaryDirectory() as d:
         g6 = os.path.join(d, "r45_23.g6")
         with open(g6, "w") as f:                # a graph6 file with two graphs
-            f.write(to_graph6(graph_of(base, 0)) + "\n" + to_graph6(graph_of(base, 0)) + "\n")
+            f.write(">>graph6<<" + to_graph6(graph_of(base, 0)) + "\n" + to_graph6(graph_of(base, 0)) + "\n")
         cols = load_colorings(g6)
         assert len(cols) == 2 and np.array_equal(cols[0], coloring_from_graph(graph_of(base, 0)))
         assert verify(cols[0], [4, 5])["valid"]
@@ -458,7 +552,7 @@ def test_loader_reads_witness_formats():
             f.write("[" + "\n ".join("[" + " ".join(str(int(v)) for v in row) + "]" for row in A) + "]\n")
         g6 = os.path.join(d, "x.g6.gz")
         with gzip.open(g6, "wt") as f:
-            f.write(to_graph6(A) + "\n")
+            f.write(">>graph6<<\n" + to_graph6(A) + "\n")
         for path in (npm, g6):
             got = load_colorings(path)[0]
             assert np.array_equal(graph_of(got, 0), A) and verify(got, [4, 5])["valid"]
@@ -521,6 +615,43 @@ def test_overrunning_arms_pay_the_time_back():
 def test_verifier_rejects_bad_colourings():
     col = rand_col(20, 2)  # random 2-colouring of K_20 certainly contains a mono K_4
     assert not verify(col, [4, 4])["valid"]
+    assert verify(np.full((6, 6), 0.5), [3, 3])["valid"] is False
+    assert verify(np.zeros((3, 2)), [3, 3])["valid"] is False
+    for ks in ([], [3, float("nan")], [3, -1]):
+        assert verify(col, ks)["valid"] is False
+    assert verify(col, [4, 4], time_limit=0)["valid"] is None
+    result = verify(np.zeros((20, 20)), [3, 3])
+    assert result["valid"] is False and len(result["witness_cliques"][0]) == 3
+
+
+def test_native_matrix_inputs():
+    from ramsey_zero.core import find_clique
+    from ramsey_zero.spaces import Space
+    from ramsey_zero.verify import from_graph6, to_graph6
+    weighted = np.array([[0, 0.5, 256], [0.5, 0, -1], [256, -1, 0]])
+    assert find_clique(weighted, 3) == [0, 1, 2]
+    with np.testing.assert_raises(ValueError):
+        find_clique(weighted, 2, cand=[True])
+    with np.testing.assert_raises(ValueError):
+        count_monochromatic(weighted, [3, 3])
+    with np.testing.assert_raises(ValueError):
+        from_graph6(to_graph6(weighted) + "?")
+    for fn in (count_monochromatic, vertex_counts):
+        with np.testing.assert_raises(ValueError):
+            fn(np.zeros((4, 2)), [3, 3])
+    e = Engine(4, [3, 3])
+    e.set_space(full_space(4))
+    with np.testing.assert_raises(ValueError):
+        e.set_coloring(np.zeros((3, 3)))
+    assert e.set_coloring(np.zeros((4, 4), dtype=int))
+    with np.testing.assert_raises(ValueError):
+        e.set_weights([1.0])
+    with np.testing.assert_raises(ValueError):
+        e.set_space(Space(4, [[(0, 1)], [(1, 0)]], False))
+    assert e.ready and e.search(maxit=0).best == 4
+    e.set_space(circulant_space(4))
+    with np.testing.assert_raises(RuntimeError):
+        e.search(maxit=0)
 
 
 def test_policy_alignment_recovers_symmetric_copy():

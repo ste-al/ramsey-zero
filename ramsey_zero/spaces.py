@@ -24,7 +24,7 @@ import numpy as np
 
 class Space:
     def __init__(self, n, orbits, sym, reps=None, rsz=None, base=None, name="", normalizer=None,
-                 group_order=1):
+                 group_order=1, group_orbits=False):
         self.n = n
         self.orbits = [np.asarray(o, dtype=np.int32).reshape(-1, 2) for o in orbits]
         self.V = len(self.orbits)
@@ -32,7 +32,10 @@ class Space:
         self.name = name
         self.base = base          # full colouring used for frozen edges (or None)
         self.group_order = group_order
+        self.group_orbits = group_orbits  # every tied edge is an image of its representative
         sizes = np.array([len(o) for o in self.orbits], dtype=np.int32)
+        if (sizes == 0).any():
+            raise ValueError("edge orbits must be nonempty")
         self.sizes = sizes
         self.optr = np.zeros(self.V + 1, dtype=np.int32)
         self.optr[1:] = np.cumsum(sizes)
@@ -45,6 +48,8 @@ class Space:
         if reps is not None:
             self.reps = np.ascontiguousarray(reps, dtype=np.int32)
             self.rsz = np.ascontiguousarray(rsz, dtype=np.int32)
+            if self.reps.ndim != 1 or self.reps.shape != self.rsz.shape:
+                raise ValueError("expected one size per vertex-orbit representative")
         else:
             self.reps = self.rsz = None
         # vertex maps that normalise the group: used to align equivalent solutions (learner)
@@ -170,7 +175,7 @@ def _orbits_from_generators(n, gens):
     order = np.argsort(inv, kind="stable")
     pairs = np.stack([iu[order], iv[order]], axis=1)
     cuts = np.flatnonzero(np.diff(inv[order])) + 1
-    orbits = np.split(pairs, cuts)
+    orbits = np.split(pairs, cuts) if len(pairs) else []
     reps, counts = np.unique(vlab, return_counts=True)
     return orbits, reps.tolist(), counts.tolist(), len(G)
 
@@ -182,7 +187,7 @@ def units(m):
 def group_space(n, gens, name="", normalizer=None, sym=True, group_order=None):
     orbits, reps, rsz, order = _orbits_from_generators(n, gens)
     return Space(n, orbits, sym, reps, rsz, name=name, normalizer=normalizer,
-                 group_order=group_order or order or max(rsz))
+                 group_order=group_order or order or max(rsz), group_orbits=True)
 
 
 # ------------------------------------------------------------------------------- groups
