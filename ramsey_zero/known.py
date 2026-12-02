@@ -8,7 +8,7 @@ the search cannot know by itself:
   * a colouring it found would BEAT the best published lower bound (worth double-checking
     against the current literature and reporting).
 
-State of 30 November 2026.  Sources:
+State of 2 December 2026.  Sources:
   S. Radziszowski, "Small Ramsey Numbers", Electronic J. Combinatorics, Dynamic Survey DS1,
     revision 18 (24 April 2026) -- the base for everything not listed below;
   A. Nagda, P. Raghavan, A. Thakurta, arXiv:2603.09172 (AlphaEvolve, March-April 2026):
@@ -20,7 +20,9 @@ State of 30 November 2026.  Sources:
   S. Coniglio et al., arXiv:2608.18769 (Aug 2026): R(3,n) for 24 <= n <= 49 (circulants);
   F. Cremer, arXiv:2610.12122 (Oct 2026): R(6,8) >= 135, R(8,10) >= 345;
   8rulerstar/ramsey-lower-bounds (Nov 2026): R(7,12) >= 420, R(5,21) >= 445, R(6,16) >= 454,
-    R(8,12) >= 521, R(3,3,16) >= 293;
+    R(3,3,16) >= 293;
+  B. Jang, Zenodo doi:10.5281/zenodo.24149479 (12 Nov 2026): R(7,16) >= 708;
+  Quantavane, github.com/arhancanli/quantavane-ramsey-records (6 Nov 2026): R(8,12) >= 523;
   R. Galyavin, Zenodo doi:10.5281/zenodo.24285935 (Nov 2026): R(3,18) >= 101, R(4,18) >= 212;
   J. Courties, github.com/JuloJC/multicolour-ramsey-numbers (Nov 2026): R(3,5,5) >= 140,
     R(3,5,6) >= 192, R(3,5,7) >= 267, R(4,5,5) >= 241, R(3,4,5,5) >= 770;
@@ -48,7 +50,7 @@ Keys are sorted tuples of the forbidden clique sizes.
 """
 from __future__ import annotations
 
-SURVEY = "Radziszowski's survey DS1.18 (April 2026) and results posted up to 18 November 2026"
+SURVEY = "Radziszowski's survey DS1.18 (April 2026) and results posted up to 2 December 2026"
 
 # exact values: lower == upper
 _EXACT = {
@@ -74,7 +76,8 @@ LOWER = {
     (6, 6): 102, (6, 7): 115, (6, 8): 135, (6, 9): 183, (6, 10): 204, (6, 11): 262, (6, 12): 294,
     (6, 13): 347, (6, 14): 401, (6, 15): 401, (6, 16): 454,
     (7, 7): 205, (7, 8): 219, (7, 9): 252, (7, 10): 292, (7, 11): 405, (7, 12): 420, (7, 13): 513,
-    (8, 8): 282, (8, 9): 329, (8, 10): 345, (8, 11): 457, (8, 12): 521,
+    (7, 16): 708,
+    (8, 8): 282, (8, 9): 329, (8, 10): 345, (8, 11): 457, (8, 12): 523,
     # three colours
     (3, 3, 5): 45, (3, 3, 6): 61, (3, 3, 7): 85, (3, 3, 8): 103, (3, 3, 9): 133, (3, 3, 10): 150,
     (3, 3, 11): 183, (3, 3, 12): 203, (3, 3, 13): 232, (3, 3, 14): 267, (3, 3, 15): 278,

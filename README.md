@@ -20,10 +20,13 @@ python -m ramsey_zero climb 3 3 --from 3 --to 10   # finds K_3..K_5, proves K_6 
 python -m ramsey_zero climb 4 6 --from 30 --to 36 --time-per-n 600 --jobs 0   # 0 = all cores
 python -m ramsey_zero verify certificates/R5-5_n42.txt
 python -m ramsey_zero compare results/R4-6_n35.txt r46_35some.g6   # is my graph a known one?
+python -m ramsey_zero surgery 3 23 --from "circulant 150:5,15,18,24,25,26,32,60,68,70,74" --n 140 --free "mod 5=0"
+                                                   # R(3,23) >= 141 from a (3,24)-graph, about 4 min
 python tests/test_core.py && python bench.py
 ```
 
-Requirements: Python 3.9+, NumPy and a C compiler (gcc or clang). The C core compiles itself
+Requirements: Python 3.9+, NumPy and a C compiler (gcc or clang); the `surgery` command also
+needs `pip install python-sat` (wheels exist for Windows). The C core compiles itself
 on first import. On Windows use a 64-bit MinGW-w64 gcc (WinLibs or MSYS2 UCRT64) on PATH, or
 set `CC` to its full path; the DLL it builds needs only KERNEL32 and the C runtime.
 
@@ -147,6 +150,17 @@ two rounds of experiments: the learning that pays is small, and exact search doe
   the 2026 AlphaEvolve bounds were found by evolved local-search programs, and AlphaZero was
   matched by tabu search on a related extremal-graph problem (Mehrabian et al., 2024).
 
+## What changed in version 2.1
+
+* **`surgery`**: deletes vertices from a (3,k+1)-graph and rewires a chosen part of it into a
+  (3,k)-graph, by SAT with independent sets added as clauses (see "Surgery" below). It
+  rebuilds the 139- and 140-vertex R(3,23) witnesses from the published circulant in a few
+  minutes.
+* `find_independent_set` / `find_clique`: one set of a given size, or a proof that there is
+  none, by branch and bound in C (about 1 minute to prove that the 139-vertex R(3,23) witness
+  has no independent 23-set).
+* The literature table now has R(8,12) >= 523 and R(7,16) >= 708.
+
 ## What changed in version 2
 
 This version came out of a full review of version 1. New ideas were tried against the old
@@ -265,11 +279,83 @@ print(to_graph6(G), verify(res.coloring, [4, 5]))
   this program are in `certificates/`): one row per vertex, one colour digit
   per edge, with a JSON header (route, time, clique numbers, graph6 for two colours). An
   unsolved run saves its best near-solution as `..._best.txt`; continue from it with `--init`.
+* `Surgery(adj, k, free, pool, h, new_vertex=False, seed=0).run(seconds)` is the engine of
+  the `surgery` command (see the next section). It returns a `SurgeryResult` with `status`
+  ("found", "unsat" or "undecided"), the new graph's `adjacency` and the change in the
+  source's labels (`deleted`, `added`, `removed`, `new_neighbours`). It needs python-sat.
+* `find_independent_set(adj, j, cand=None, time_limit=None)` and `find_clique(...)`: one set
+  of size j or a proof that there is none (`None`), by branch and bound in C.
 * Building blocks: `OrbitSearch(space, ks)`, `ExactSearch(ks, n)`, `upper_bound(ks)`,
   `Engine`, and the space constructors `circulant_space`, `cayley_space`, `abelian_group`,
   `metacyclic_group`, `symmetric_catalogue`, `extension_space`, `full_space`.
 
-## Status of the problem (30 November 2026)
+## Surgery: a (3,k)-graph from a (3,k+1)-graph
+
+Most R(3,k) records for k >= 21 are circulant graphs. A graph with no triangle and no
+independent set of size k+1 can be turned into one with no independent set of size k by
+deleting a few vertices and rewiring some edges. Done well, the result beats the R(3,k)
+record: the R(3,23) witnesses on 139 and 140 vertices in `certificates/` were made this way
+from the 150-vertex (3,24) circulant of Coniglio et al., by deleting vertices of the residue
+class 0 mod 5 and rewiring the edges inside that class.
+
+`surgery` searches this exactly. You choose the source graph (`--from`: a file, whose
+triangle-free colour is used, or `circulant N:d1,d2,...`), the target size (`--n`; the
+program deletes the difference), the vertices whose pairs may be rewired (`--free`, for
+example `mod 5=0`, `mod 6=0,3`, `ap 7:60` for 0, 7, 14, ... mod N, `0-59` or `all`) and the
+vertices that may be deleted (`--pool`, default the free set; `--delete` fixes them).
+`--new-vertex` also adds one vertex joined freely to the rest, the step that took the
+139-vertex graph to 140.
+
+A SAT solver (python-sat) proposes deletions and edges; the C branch and bound looks for an
+independent k-set in the proposal; every set it finds becomes a clause (delete one of its
+vertices or join one of its free pairs), shrunk first to the free vertices that really need
+changing. The answer is exact: a graph (recounted, verified and saved to `results/` as a
+certificate and a `.g6` file, with the change listed in the source's labels), UNSAT (no
+choice inside these sets works, so enlarge the free set or the pool), or undecided at the
+time limit. `--scan` tries every residue class of the source's order as free set and pool;
+`--scan --ap-length L` tries the progressions `ap s:L` for every step s instead, which is the
+way to go for a prime order (it has no classes). Each run uses one core: on a desktop, start
+several at once with different `--free` sets or `--seed` values.
+
+On the R(3,23) records (2-core cloud VM, one core per run; `C150` stands for
+`"circulant 150:5,15,18,24,25,26,32,60,68,70,74"`):
+
+| run | result |
+|---|---|
+| `--from C150 --n 139 --free "mod 5=0" --delete "0-50:5"` | found in 3 min (the deletion of the published construction) |
+| `--from C150 --n 140 --free "mod 5=0"` | found in 4 min; the solver chose the 10 deleted vertices itself (a new graph) |
+| `--from certificates/R3-23_n139.g6 --n 140 --free "44-134:5" --new-vertex` | found in 4.5 min: the 139 to 140 step, rewiring the class and adding a vertex with 17 neighbours |
+| `--from C150 --n 141 --free "mod 5=0"` | UNSAT in 3 min: no 9 deletions in that class work |
+| `--from C150 --n 141 --scan` | mod 3, 6, 10: UNSAT at once; mod 2: undecided after 400 s |
+
+The 140-vertex graph it found is `certificates/R3-23_n140_surgery.txt` (and `.g6`); the C
+recount and the pure-Python verifier both confirm it.
+
+Where to use it: a target is promising when the source allows many more deletions than the
+minimum. A vertex-transitive graph with independence number a needs at least N/a deletions
+before no independent a-set is left; the two successes above deleted 1.69 and 1.53 times that,
+and 141 (1.38) is out of reach of the class 0 mod 5. The best ratios from published graphs:
+
+| target | source graph | delete | ratio |
+|---|---|---|---|
+| R(3,16) >= 83 | the 92-vertex (3,17) graph (`R(3, 17) >= 93.txt` in google-research's ramsey_number_bounds) | 10 | 1.74 |
+| R(3,20) >= 112 | `circulant 121:1,3,9,17,25,27,32,40,46,51` (the R(3,21) record) | 10 | 1.65 |
+| R(3,28) >= 182 | `circulant 193:6,8,10,11,29,34,36,38,54,56,57,69,84,96` | 12 | 1.74 |
+| R(3,34) >= 240 | `circulant 252:13,14,17,18,20,22,24,29,61,64,72,76,87,95,97,120,123` | 13 | 1.75 |
+| R(3,38), R(3,44), R(3,46), R(3,48) | Coniglio et al.'s circulants on 293, 363, 384, 410 vertices | 12 to 19 | 1.56 to 2.22 |
+
+A single residue class, or a run of 22 vertices along an arithmetic progression, was too
+small for every new target tried here (R(3,20) to R(3,27)): an independent k-set outside it
+survives, and the program reports that at once or after a few seconds. Use larger free sets:
+several classes, or an interval such as `0-59`, which for a circulant stands for every
+arithmetic progression (relabel by a multiplier). For R(3,20) on 111 vertices, the free set
+`0-59` was still undecided after 45 seconds (not blocked), while the classes `mod 11=0,1,2,3,4`
+were UNSAT at once. For R(3,28) on 181 vertices from the 193-vertex circulant, the interval
+`0-69` was UNSAT after 12 minutes (1711 candidates): no 12 deletions inside it work. Larger
+sets take longer per step, and the final proof that a graph has no independent k-set grows
+with the graph (about 1 minute at 140 vertices).
+
+## Status of the problem (2 December 2026)
 
 From Radziszowski's dynamic survey DS1.18 (24 April 2026) and everything posted since that
 could be traced to a paper or a public witness file. `ramsey_zero/known.py` holds the same
@@ -357,12 +443,27 @@ has a gap. The numbers come from 2 to 10 minute runs on a 2-core VM; a desktop w
   page says "there could be more". Download `r46_35some.g6` there and run
   `python -m ramsey_zero compare results/R4-6_n35.txt r46_35some.g6`.
 
-**Best chances of a new lower bound**
+**Best chances of a new lower bound: surgery** on the targets in the table of the Surgery
+section above, for example
+
+```bash
+python -m ramsey_zero surgery 3 20 --from "circulant 121:1,3,9,17,25,27,32,40,46,51" --n 111 --free "0-59" --time 86400
+python -m ramsey_zero surgery 3 28 --from "circulant 193:6,8,10,11,29,34,36,38,54,56,57,69,84,96" --n 181 --scan --ap-length 90 --time 3600
+```
+
+**Week-long runs that went nowhere (Nov 2026, 7 days each on a desktop):** the circulants on
+131 vertices for R(3,22) (two of three spaces proven empty, the plain circulant space still
+undecided), R(6,6) on 102 from the 101-vertex record (stuck at 1400 violations, reached in
+the first minutes), R(3,5,5) on 140 by extending the 139-vertex record (stuck at 20.4), and
+R(3,23) on 139 (superseded: 140 vertices are known). The ascend route cannot count the
+violations of (3,23) colourings on 141 vertices within a time slice, so it does not help at
+that size.
+
+Other options, with lower odds:
 
 | target | why | command |
 |---|---|---|
-| R(3,22) on 131, R(3,21) on 122, R(3,23) on 141 | a circulant on 138 works for (3,23), and editing record graphs gave 139 and 140 (see above). The 2026 circulant study covered R(3,24) to R(3,49) only. In 10 minutes the circulants on 131 were neither found nor ruled out. Each symmetric space is a finite job: a find is a new bound, exhaustion rules that symmetry out | `solve 3 22 --n 131 --routes sym --time 86400 --jobs 0` |
-| R(3,17) on 92, then 93 | the record 93 rests on one graph, found by AI agents in May 2026. The circulant on 91 takes seconds; `climb` then extends it by a vertex and repairs, the recipe behind most 2026 records | `climb 3 17 --from 91 --to 93 --time-per-n 86400 --jobs 0` |
+| R(3,17) on 93 | the record 93 rests on one graph, found by AI agents in May 2026; extending it by a vertex is the recipe behind most 2026 records, but a 12-minute test stalled at 3763 | `solve 3 17 --n 93 --init "R(3, 17) >= 93.txt" --routes ascend,full --time 86400 --jobs 0` |
 | R(4,6) on 36 from every known 35-vertex graph | the same recipe, started from all 37 published graphs plus yours | `solve 4 6 --n 36 --init r46_35some.g6 --time 86400 --jobs 0` |
 | R(3,3,6) on 60, then 61 | reaches 59 in seconds. The record 61 comes from a 2015 paper whose three-colour bounds were mostly derived from two-colour graphs; a direct circulant search beat that paper's R(3,3,k) bounds for k = 11 to 15 in October 2026 | `climb 3 3 6 --from 59 --to 62 --time-per-n 86400 --jobs 0` |
 
@@ -390,7 +491,8 @@ below the circulants, so it is not included.
 * **No new bound from the searches reported here.** Everything they found matches the
   literature; their one new contribution is a public witness for R(3,23) >= 139. The R(3,23)
   witnesses on 139 and 140 vertices in `certificates/` were obtained by editing published
-  graphs (see their certificates). The unmatched records above have no colouring in any
+  graphs (see their certificates); `surgery` now reproduces that kind of edit, but has not
+  gone beyond 140 vertices for R(3,23). The unmatched records above have no colouring in any
   of the symmetric spaces the catalogue could decide, and local search stalls a few
   violations short on the closest ones.
 * **Breadth costs time.** A winning space usually needs about a second of search of its

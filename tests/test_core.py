@@ -536,6 +536,94 @@ def test_policy_alignment_recovers_symmetric_copy():
     assert pol.loglik(back) >= pol.loglik(target) - 1e-9
 
 
+def test_find_clique_matches_brute_force():
+    from ramsey_zero.core import find_clique, find_independent_set
+    from ramsey_zero.surgery import circulant_graph
+    rng = np.random.default_rng(3)
+
+    def omega(a, vs):
+        for r in range(len(vs), 0, -1):
+            if any(all(a[x, y] for x, y in itertools.combinations(S, 2)) for S in itertools.combinations(vs, r)):
+                return r
+        return 0
+
+    for _ in range(150):
+        n = int(rng.integers(1, 12))
+        a = (rng.random((n, n)) < rng.random()).astype(np.int8)
+        a = np.triu(a, 1)
+        a = a + a.T
+        cand = rng.random(n) < 0.75
+        for mask in (None, cand):
+            vs = [v for v in range(n) if mask is None or mask[v]]
+            w = omega(a, vs)
+            for j in range(w + 2):
+                r = find_clique(a, j, mask)
+                if j <= w:
+                    assert isinstance(r, list) and len(r) == j and set(r) <= set(vs)
+                    assert all(a[x, y] for x, y in itertools.combinations(r, 2))
+                else:
+                    assert r is None
+    paley17 = circulant_graph(17, (1, 2, 4, 8))       # (4,4)-graph: independence number 3
+    assert len(find_independent_set(paley17, 3)) == 3 and find_independent_set(paley17, 4) is None
+    big = np.zeros((300, 300), dtype=np.int8)          # several bitset words: a K6 at the end only
+    big[-6:, -6:] = 1
+    np.fill_diagonal(big, 0)
+    assert find_clique(big, 6) == list(range(294, 300)) and find_clique(big, 7) is None
+
+
+def _apply_surgery(G, res):
+    """Rebuild the graph from the change that a SurgeryResult reports."""
+    n = G.shape[0]
+    A = np.pad(G, ((0, 1), (0, 1))) if res.new_neighbours is not None else G.copy()
+    for u, w in res.added:
+        A[u, w] = A[w, u] = 1
+    for u, w in res.removed:
+        A[u, w] = A[w, u] = 0
+    if res.new_neighbours is not None:
+        A[n, res.new_neighbours] = A[res.new_neighbours, n] = 1
+    keep = [v for v in range(A.shape[0]) if v not in set(res.deleted)]
+    return A[np.ix_(keep, keep)]
+
+
+def test_surgery_finds_and_proves():
+    try:
+        import pysat  # noqa: F401
+    except ImportError:
+        print("  (skipped: pip install python-sat)")
+        return
+    from ramsey_zero.surgery import Surgery, circulant_graph, parse_vertices
+    quiet = dict(log=lambda *m: None)
+
+    def check(res, k, n):
+        assert res.status == "found" and res.adjacency.shape == (n, n)
+        col = np.where(res.adjacency == 1, 0, 1).astype(np.int8)
+        np.fill_diagonal(col, -1)
+        assert count_monochromatic(col, [3, k]).sum() == 0 and verify(col, [3, k])["valid"]
+
+    G = circulant_graph(21, (1, 3, 8))                 # a (3,7)-graph on 21 vertices
+    res = Surgery(G, 6, range(21), range(21), 5, **quiet).run(60)
+    check(res, 6, 16)                                  # a (3,6)-graph on 16: 5 deletions, rewired
+    assert len(res.deleted) == 5 and np.array_equal(_apply_surgery(G, res), res.adjacency)
+    G = circulant_graph(16, (1, 3, 8))                 # a (3,6)-graph on 16 vertices
+    res = Surgery(G, 5, range(16), range(16), 4, new_vertex=True, **quiet).run(60)
+    check(res, 5, 13)                                  # 4 deletions and one new vertex
+    assert res.new_neighbours is not None and np.array_equal(_apply_surgery(G, res), res.adjacency)
+    even = parse_vertices("mod 2=0", 16)               # rewiring the even vertices is not enough
+    assert Surgery(G, 5, even, even, 3, **quiet).run(60).status == "unsat"
+    assert Surgery(G, 6, [], [], 0, **quiet).run(10).status == "found"   # nothing to change: already valid
+
+
+def test_vertex_specs():
+    from ramsey_zero.surgery import is_circulant, load_source, parse_vertices
+    assert parse_vertices("mod 5=0", 20) == [0, 5, 10, 15]
+    assert parse_vertices("mod 6 = 1, 4", 13) == [1, 4, 7, 10]
+    assert parse_vertices("0-10:5,12", 20) == [0, 5, 10, 12]
+    assert parse_vertices("all", 3) == [0, 1, 2] and parse_vertices("", 3) == []
+    assert parse_vertices("ap 7:5", 20) == [0, 1, 7, 8, 14] and parse_vertices("ap 3:4@2", 10) == [1, 2, 5, 8]
+    G, _ = load_source("circulant 13:1,5")
+    assert G.shape == (13, 13) and G.sum() == 13 * 4 and is_circulant(G)
+
+
 if __name__ == "__main__":
     import time
     for name, fn in list(globals().items()):

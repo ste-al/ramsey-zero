@@ -141,6 +141,7 @@ def _load():
         "rz_score": (d, [vp]),
         "rz_count_coloring": (i, [i, i, P(C.c_int8), P(i), d, P(ll)]),
         "rz_vertex_counts": (i, [i, i, P(C.c_int8), P(i), d, P(ll)]),
+        "rz_find_clique": (i, [i, P(C.c_int8), P(C.c_int8), i, d, P(i)]),
         "rz_check_bad": (i, [vp]),
         "rz_search_edge": (i, [vp, ll, d, i, i, d, i, i, i, i, d, P(d)]),
         "rz_search_sym": (i, [vp, ll, d, i, i, d, i, i, i, P(d)]),
@@ -198,6 +199,41 @@ def vertex_counts(col: np.ndarray, ks, time_limit=None):
     rc = LIB.rz_vertex_counts(n, len(ks), _ptr(col, C.c_int8), _ptr(k, C.c_int), _tl(time_limit),
                               _ptr(out, C.c_longlong))
     return None if rc == 1 else out.reshape(len(ks), n)
+
+
+TIMEOUT = "timeout"
+
+
+def find_clique(adj: np.ndarray, j: int, cand=None, time_limit=None):
+    """A j-clique of the graph `adj` (n x n, nonzero = edge) inside the vertex mask `cand`.
+
+    Returns a sorted list of j vertices, None when there is none (complete branch and bound,
+    so None is a proof), or TIMEOUT when time_limit seconds were not enough."""
+    adj = np.ascontiguousarray(adj, dtype=np.int8)
+    n = adj.shape[0]
+    if j <= 0:
+        return []
+    if j > n:
+        return None
+    m = None if cand is None else np.ascontiguousarray(np.asarray(cand, dtype=bool), dtype=np.int8)
+    out = np.zeros(j, dtype=np.int32)
+    rc = LIB.rz_find_clique(n, _ptr(adj, C.c_int8), None if m is None else _ptr(m, C.c_int8), int(j),
+                            _tl(time_limit), _ptr(out, C.c_int))
+    if rc == 1:
+        return sorted(int(v) for v in out)
+    if rc == 0:
+        return None
+    if rc == -1:
+        return TIMEOUT
+    raise ValueError(f"find_clique: bad input (n={n}, j={j})")
+
+
+def find_independent_set(adj: np.ndarray, j: int, cand=None, time_limit=None):
+    """An independent set of size j of the graph `adj` inside `cand`: see find_clique."""
+    adj = np.asarray(adj)
+    comp = (adj == 0).astype(np.int8)
+    np.fill_diagonal(comp, 0)
+    return find_clique(comp, j, cand, time_limit)
 
 
 @dataclass

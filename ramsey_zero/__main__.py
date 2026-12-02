@@ -5,6 +5,8 @@
   python -m ramsey_zero climb 4 6 --from 25 --to 36 --time-per-n 120
   python -m ramsey_zero verify certificates/R5-5_n42.txt
   python -m ramsey_zero compare results/R4-6_n35.txt r46_35some.g6   (is my graph a known one?)
+  python -m ramsey_zero surgery 3 23 --from "circulant 150:5,15,18,24,25,26,32,60,68,70,74" --n 140 --free "mod 5=0"
+                                                                     (needs: pip install python-sat)
 """
 from __future__ import annotations
 
@@ -196,6 +198,151 @@ def cmd_compare(a):
     return 0
 
 
+def _unique(path):
+    base, ext = os.path.splitext(path)
+    i = 2
+    while os.path.exists(path):
+        path = f"{base}_{i}{ext}"
+        i += 1
+    return path
+
+
+def _save_surgery(res, k, src_desc, case, outdir, t0):
+    """Recount, verify and save a graph found by surgery.  Returns the certificate path."""
+    from .core import count_monochromatic
+    from . import known
+    adj = res.adjacency
+    n = adj.shape[0]
+    ks = [3, k]
+    col = np.where(adj == 1, 0, 1).astype(np.int8)
+    np.fill_diagonal(col, -1)
+    recount = count_monochromatic(col, ks)
+    if recount.sum() != 0:
+        print(f"WARNING: a full recount finds forbidden cliques {recount.tolist()}: not saved")
+        return None
+    budget = max(60.0, 0.25 * (time.time() - t0))
+    print(f"full recount in C: no triangle, no independent {k}-set; independent pure-Python check "
+          f"(up to {budget:.0f}s) ...", flush=True)
+    v = verify(col, ks, time_limit=budget)
+    if v["valid"] is False:
+        print(f"WARNING: verification failed: {v}")
+        return None
+    g6 = to_graph6(adj)
+    meta = {"certifies": f"R(3,{k}) >= {n + 1}", "route": f"surgery ({case})",
+            "seconds": round(res.seconds, 1), "clique_numbers": v["clique_numbers"],
+            "construction": res.construction(src_desc), "found": time.strftime("%Y-%m-%d %H:%M:%S")}
+    if not v.get("complete", True):
+        meta["verification"] = "full recount in C only; run the verify command for the independent check"
+    status, note = known.describe(ks, n)
+    if status == "record":
+        meta["note"] = "beats the best published lower bound known to this program"
+    meta["graph6"] = g6
+    path = _unique(os.path.join(outdir, _name(ks, n) + "_surgery.txt"))
+    save_coloring(path, col, ks, meta)
+    with open(os.path.splitext(path)[0] + ".g6", "w") as f:
+        f.write(g6 + "\n")
+    print(f"FOUND: R(3,{k}) > {n}  [{res.seconds:.0f}s, {res.iterations} candidates]  -> {path}")
+    print("  " + meta["construction"])
+    if v["valid"]:
+        print(f"  independent check: clique numbers {v['clique_numbers']}")
+    else:
+        print(f"  the pure-Python check did not finish in {budget:.0f}s: complete it with  "
+              f"python -m ramsey_zero verify {path}")
+    if status == "record":
+        print(f"NEW LOWER BOUND? R(3,{k}) >= {n + 1} beats the best published bound in this program's "
+              "table. Check the current literature before claiming it.")
+    return path
+
+
+def cmd_surgery(a):
+    from .surgery import Surgery, ap_scan_steps, class_scan_cases, is_circulant, load_source, parse_vertices
+    from . import known
+    if len(a.ks) != 2 or a.ks[0] != 3 or a.ks[1] < 3:
+        sys.exit("surgery builds (3,k)-graphs: give the forbidden sizes as  3 k  (e.g. surgery 3 23 ...)")
+    k = a.ks[1]
+    try:
+        G, src_desc = load_source(a.source)
+    except (OSError, ValueError) as e:
+        sys.exit(f"cannot read the source graph: {e}")
+    N = G.shape[0]
+    h = N - a.n + (1 if a.new_vertex else 0)
+    if h < 0:
+        sys.exit(f"the target has more vertices than the source ({N}" + (" + 1" if a.new_vertex else "") + ")")
+    print(f"source: {src_desc}, {N} vertices; target: (3,{k})-graph on {a.n} vertices "
+          f"(delete {h}" + (", add one new vertex)" if a.new_vertex else ")"))
+    print("literature:", known.describe([3, k], a.n)[1])
+    try:
+        cases = []
+        if a.delete:
+            pool = parse_vertices(a.delete, N)
+            if len(pool) != h:
+                sys.exit(f"--delete lists {len(pool)} vertices, but {N} -> {a.n} needs {h} deletions")
+            if not a.free:
+                sys.exit("give --free (the vertices whose pairs may be rewired)")
+            cases.append((f"free {a.free}, delete {a.delete}", parse_vertices(a.free, N), pool))
+        elif a.scan and a.ap_length:
+            if not is_circulant(G):
+                print("note: the source is not a circulant in its labelling; progressions start at 0 only")
+            if not h + 2 <= a.ap_length <= N:
+                sys.exit(f"--ap-length must be between {h + 2} and {N}")
+            for st in ap_scan_steps(N):
+                spec = f"ap {st}:{a.ap_length}"
+                try:
+                    free = parse_vertices(spec, N)
+                except ValueError:
+                    continue                     # the progression wraps onto itself
+                pool = parse_vertices(a.pool, N) if a.pool else free
+                cases.append((f"free {spec}, pool " + (a.pool or "the same"), free, pool))
+            print(f"scan: {len(cases)} progressions of {a.ap_length} vertices, {a.time:.0f}s each")
+        elif a.scan:
+            circ = is_circulant(G)
+            for m in class_scan_cases(N, h, a.max_free):
+                for r in ([0] if circ else range(m)):
+                    cls = [v for v in range(N) if v % m == r]
+                    pool = parse_vertices(a.pool, N) if a.pool else cls
+                    cases.append((f"free mod {m}={r}, pool " + (a.pool or "the same"), cls, pool))
+            if not cases:
+                sys.exit(f"no residue class of {N} has between {h + 2} and {a.max_free} vertices")
+            print(f"scan: {len(cases)} cases" + ("" if circ else " (the source is not a circulant: every residue"
+                                                                  " class is tried)") + f", {a.time:.0f}s each")
+        else:
+            if not a.free:
+                sys.exit("give --free (e.g. --free 'mod 5=0'), or --scan to try every residue class")
+            free = parse_vertices(a.free, N)
+            pool = parse_vertices(a.pool, N) if a.pool else free
+            cases.append((f"free {a.free}, pool {a.pool or 'the free set'}", free, pool))
+    except ValueError as e:
+        sys.exit(str(e))
+    t0 = time.time()
+    for name, free, pool in cases:
+        print(f"[{time.time() - t0:7.0f}s] {name}", flush=True)
+        if len(pool) < h:
+            print(f"  skipped: the pool has only {len(pool)} vertices")
+            continue
+        s = Surgery(G, k, free, pool, h, new_vertex=a.new_vertex, seed=a.seed,
+                    log=(lambda *m: None) if a.quiet else print)
+        res = s.run(a.time)
+        if res.status == "found":
+            _save_surgery(res, k, a.source if a.source.lower().startswith("circulant") else src_desc,
+                          name, a.out, t0)
+            return 0
+        if res.status == "unsat":
+            why = res.note + (f": {res.blocking_set}" if res.blocking_set else "")
+            print(f"  UNSAT after {res.iterations} candidates, {res.seconds:.0f}s -- {why}")
+        else:
+            print(f"  undecided after {res.iterations} candidates, {res.seconds:.0f}s"
+                  + (f" -- {res.note}" if res.note else ""))
+            if res.adjacency is not None:
+                os.makedirs(a.out, exist_ok=True)
+                path = _unique(os.path.join(a.out, _name([3, k], res.adjacency.shape[0]) + "_candidate.g6"))
+                with open(path, "w") as f:
+                    f.write(to_graph6(res.adjacency) + "\n")
+                print(f"  unproven candidate saved to {path}: check it with  python -m ramsey_zero verify "
+                      f"{path} --ks 3 {k}")
+    print("no graph found" + (" in any case" if len(cases) > 1 else ""))
+    return 1
+
+
 def _shared_options(p):
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--jobs", type=int, default=1, help="parallel workers (0 = one per CPU core)")
@@ -233,6 +380,31 @@ def main(argv=None):
     c.add_argument("--time-per-n", type=float, default=60.0)
     _shared_options(c)
     c.set_defaults(fn=cmd_climb)
+
+    g = sub.add_parser("surgery", help="(3,k)-graphs from a (3,k+1)-graph: delete vertices and rewire the "
+                                       "pairs inside a free set (needs python-sat)")
+    g.add_argument("ks", type=int, nargs="+", help="3 k: the target is a triangle-free graph with no "
+                                                   "independent k-set")
+    g.add_argument("--from", dest="source", required=True,
+                   help="source graph: a file (certificate, matrix or graph6; its triangle-free colour is "
+                        "used) or 'circulant N:d1,d2,...'")
+    g.add_argument("--n", type=int, required=True, help="number of vertices of the target")
+    g.add_argument("--free", default="", help="vertices whose pairs may be rewired: 'mod 5=0', 'mod 6=0,3', "
+                                              "'ap 7:60' (0, 7, 14, ... mod N), '0-49', '0,5,10-60:5' or 'all'")
+    g.add_argument("--pool", default="", help="vertices that may be deleted (default: the free set)")
+    g.add_argument("--delete", default="", help="delete exactly these vertices (instead of a pool)")
+    g.add_argument("--new-vertex", action="store_true", help="also add one vertex joined freely to the rest")
+    g.add_argument("--scan", action="store_true", help="try every residue class mod a divisor of the source "
+                                                       "order as the free set and pool")
+    g.add_argument("--max-free", type=int, default=75, help="--scan: largest class size tried (default 75)")
+    g.add_argument("--ap-length", type=int, default=0,
+                   help="--scan over progressions instead of classes: free set = 'ap s:L' for every step s "
+                        "(for a prime order, where there are no classes)")
+    g.add_argument("--time", type=float, default=600.0, help="seconds per case (default 600)")
+    g.add_argument("--seed", type=int, default=0)
+    g.add_argument("--out", default="results")
+    g.add_argument("--quiet", action="store_true")
+    g.set_defaults(fn=cmd_surgery)
 
     v = sub.add_parser("verify", help="independently check a saved colouring")
     v.add_argument("file")
