@@ -199,12 +199,18 @@ def cmd_compare(a):
 
 
 def _unique(path):
+    """A file name not used yet, reserved by creating it (so parallel runs never share one)."""
     base, ext = os.path.splitext(path)
-    i = 2
-    while os.path.exists(path):
-        path = f"{base}_{i}{ext}"
-        i += 1
-    return path
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    i = 1
+    while True:
+        p = path if i == 1 else f"{base}_{i}{ext}"
+        try:
+            with open(p, "x"):
+                pass
+            return p
+        except FileExistsError:
+            i += 1
 
 
 def _save_surgery(res, k, src_desc, case, outdir, t0):

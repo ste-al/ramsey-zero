@@ -327,6 +327,7 @@ On the R(3,23) records (2-core cloud VM, one core per run; `C150` stands for
 | `--from certificates/R3-23_n139.g6 --n 140 --free "44-134:5" --new-vertex` | found in 4.5 min: the 139 to 140 step, rewiring the class and adding a vertex with 17 neighbours |
 | `--from C150 --n 141 --free "mod 5=0"` | UNSAT in 3 min: no 9 deletions in that class work |
 | `--from C150 --n 141 --scan` | mod 3, 6, 10: UNSAT at once; mod 2: undecided after 400 s |
+| `--from certificates/R3-23_n140.g6 --n 141 --free "44-134:5,139" --new-vertex`, and the same step from `R3-23_n140_surgery.g6` | undecided after 30 min each (7,326 and 6,037 candidates rejected) |
 
 The 140-vertex graph it found is `certificates/R3-23_n140_surgery.txt` (and `.g6`); the C
 recount and the pure-Python verifier both confirm it.
@@ -350,10 +351,11 @@ survives, and the program reports that at once or after a few seconds. Use large
 several classes, or an interval such as `0-59`, which for a circulant stands for every
 arithmetic progression (relabel by a multiplier). For R(3,20) on 111 vertices, the free set
 `0-59` was still undecided after 45 seconds (not blocked), while the classes `mod 11=0,1,2,3,4`
-were UNSAT at once. For R(3,28) on 181 vertices from the 193-vertex circulant, the interval
-`0-69` was UNSAT after 12 minutes (1711 candidates): no 12 deletions inside it work. Larger
-sets take longer per step, and the final proof that a graph has no independent k-set grows
-with the graph (about 1 minute at 140 vertices).
+were UNSAT at once. The 92-vertex (3,17) graph is not a circulant, and every residue class
+of it was blocked at once, but `0-69` was not. For R(3,28) on 181 vertices from the
+193-vertex circulant, the interval `0-69` was UNSAT after 12 minutes (1711 candidates): no
+12 deletions inside it work. Larger sets take longer per step, and the final proof that a
+graph has no independent k-set grows with the graph (about 1 minute at 140 vertices).
 
 ## Status of the problem (2 December 2026)
 
@@ -447,6 +449,8 @@ has a gap. The numbers come from 2 to 10 minute runs on a 2-core VM; a desktop w
 section above, for example
 
 ```bash
+python -m ramsey_zero surgery 3 23 --from certificates/R3-23_n140.g6 --n 141 --free "44-134:5,139" --new-vertex --time 86400
+python -m ramsey_zero surgery 3 16 --from "R(3, 17) >= 93.txt" --n 82 --free "0-69" --time 86400
 python -m ramsey_zero surgery 3 20 --from "circulant 121:1,3,9,17,25,27,32,40,46,51" --n 111 --free "0-59" --time 86400
 python -m ramsey_zero surgery 3 28 --from "circulant 193:6,8,10,11,29,34,36,38,54,56,57,69,84,96" --n 181 --scan --ap-length 90 --time 3600
 ```
