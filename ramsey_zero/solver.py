@@ -31,12 +31,13 @@ import math
 import os
 import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from . import known
-from .core import Engine, count_monochromatic, vertex_counts
+from .core import Engine, _coloring_array, count_monochromatic, vertex_counts
 from .exact import ExactSearch, OrbitSearch, upper_bound
 from .learner import UCB, OrbitPolicy, color_permutations
 from .spaces import (_signature, cayley_space, circulant_space, cyclic_group, extension_space,
@@ -227,7 +228,7 @@ class RamseyZero:
         self.engines, self.policies, self._spi, self._circ = {}, {}, {}, {}
         self.valid = {}   # m -> list of valid colourings on m vertices
         self.near = {}    # m -> list of (score, colouring) near-solutions
-        self._ext_tested = set()
+        self._ascend_searches = OrderedDict()  # recent one-vertex and circulant searches
         self.sym_arms, self.arms = self._build_arms()
         self._sigs = set()
         self._sym_summary = False
@@ -259,7 +260,7 @@ class RamseyZero:
                     seen.add((m, f))
                     arms.append(Arm("weak", f"weak:Z{m}+{f}", d=m * 1000 + f))
         if "descend" in routes:
-            for d in (0, 1, 2):
+            for d in range(min(2, 512 - n) + 1):
                 arms.append(Arm("descend", f"descend+{d}", d=d))
         if "ascend" in routes and n > 4:
             arms.append(Arm("ascend", "ascend"))
@@ -386,16 +387,29 @@ class RamseyZero:
         sampled candidates (fewer = faster steps, more = steeper descent)."""
         return dict(mode=3, temp=float(self.rng.choice((0.3, 0.5))), nsample=int(self.rng.choice((60, 150))))
 
-    def extend_exact(self, base, seconds):
-        """Complete one-vertex extension of a valid colouring.  Returns a colouring or None."""
-        key = hash(base.tobytes())
-        if key in self._ext_tested:
+    def _ascend_exact(self, key, make_space, seconds):
+        """Resume a recent search across slices; store a compact marker once it is exhausted."""
+        deadline = None if seconds is None else now() + seconds
+        cache = self._ascend_searches
+        if key not in cache:
+            if len(cache) >= 8:                 # each live search owns a native graph and trail
+                cache.popitem(last=False)
+            cache[key] = OrbitSearch(make_space(), self.ks)
+        cache.move_to_end(key)
+        ox = cache[key]
+        if ox is None:
             return None
-        self._ext_tested.add(key)
-        ox = OrbitSearch(extension_space(base, 1), self.ks)
-        if ox.run(seconds) == OrbitSearch.FOUND:
+        status = ox.run(None if deadline is None else max(0.0, deadline - now()))
+        if status == OrbitSearch.FOUND:
             return ox.solution()
+        if status == OrbitSearch.EXHAUSTED:
+            cache[key] = None
         return None
+
+    def extend_exact(self, base, seconds):
+        """Complete one-vertex extension of a valid colouring. Returns a colouring or None."""
+        base = _coloring_array(base)
+        return self._ascend_exact(base.tobytes(), lambda: extension_space(base, 1), seconds)
 
     def extend_one(self, col, deadline):
         """Add one vertex: tabu on its row (old graph frozen), then full repair."""
@@ -435,12 +449,11 @@ class RamseyZero:
             return pool[int(self.rng.integers(len(pool)))]
         sp = self._circulant(m)
         stop = deadline if not pool else min(deadline, now() + 0.25 * (deadline - now()))
-        if not pool and ("circ", m) not in self._ext_tested:     # exact circulant, once per size
-            self._ext_tested.add(("circ", m))
-            ox = OrbitSearch(sp, self.ks)
-            if ox.run(min(0.5, max(0.0, stop - now()))) == OrbitSearch.FOUND:
-                self._add_valid(m, ox.solution())
-                return ox.solution()
+        if not pool:
+            col = self._ascend_exact(m, lambda: sp, min(0.5, max(0.0, stop - now())))
+            if col is not None:
+                self._add_valid(m, col)
+                return col
         if now() < stop:
             best, col, ok = self.sym_generation(sp, stop, learn=self.cfg.learn)
             if ok:
@@ -551,9 +564,9 @@ class RamseyZero:
 
     def _accept(self, col, route):
         """Independent verification of a claimed colouring; returns a Result or None."""
-        col = np.ascontiguousarray(col, dtype=np.int8)
+        col = _coloring_array(col, self.n)
         recount = count_monochromatic(col, self.ks)     # full recount: no symmetry, no incremental state
-        if recount.sum() != 0:
+        if recount.any():
             self._say(f"WARNING: {route} claimed a solution but a full recount finds violations {recount.tolist()}")
             return None
         budget = max(20.0, 0.25 * (now() - self.t0))
@@ -619,6 +632,46 @@ class RamseyZero:
             self.bandit.skip(i)
         return None
 
+    def _load_starts(self):
+        """Seed the local and extension pools, returning an already valid target if present."""
+        cfg, n = self.cfg, self.n
+        if isinstance(cfg.init, (str, os.PathLike)):
+            starts = load_colorings(cfg.init)
+        elif isinstance(cfg.init, (list, tuple)) and (not cfg.init or np.ndim(cfg.init[0]) == 2):
+            starts = cfg.init
+        else:
+            starts = [cfg.init]
+        for start in starts:
+            col = np.asarray(start)
+            if col.shape not in ((n, n), (n - 1, n - 1)):
+                self._say(f"starting colouring ignored: expected a square matrix of order {n} or {n - 1}")
+                continue
+            try:
+                col = _coloring_array(col)
+            except ValueError as err:
+                self._say(f"starting colouring ignored: {err}")
+                continue
+            budget = min(max(1.0, 0.1 * cfg.time), max(0.0, self._remaining()))
+            cnt = count_monochromatic(col, self.ks, time_limit=budget)
+            if cnt is None or (cnt < 0).any():
+                self._say("starting colouring ignored: invalid matrix or recount timed out")
+                continue
+            if col.shape[0] == n - 1:
+                if not cnt.any():
+                    self._add_valid(n - 1, col, cap=max(24, len(starts)))
+                continue
+            if not cnt.any():
+                res = self._accept(col, "init")
+                if res is not None:
+                    return res
+            score = float(np.dot(self.w, cnt))
+            self._say(f"starting colouring loaded: score {score:g}")
+            self._note_near(n, score, col)
+            self.best_overall = min(self.best_overall, score)
+        if self.valid.get(n - 1):
+            self._say(f"{len(self.valid[n - 1])} valid starting colouring(s) on {n - 1} vertices for the ascend route")
+        return None
+
     # ---------------------------------------------------------------- main loop
     def run(self) -> Result:
         cfg, n = self.cfg, self.n
@@ -631,8 +684,8 @@ class RamseyZero:
         if self._note:
             self._say(f"literature: {self._note}")
         # 0) proofs of impossibility that cost nothing
-        ub = upper_bound(self.ks)
-        if n >= ub:
+        ub = upper_bound(self.ks, max_n=n)
+        if ub is not None:
             return self._proven(f"the Greenwood-Gleason recursion gives R({self._ks_str()}) <= {ub} <= {n}")
         if self._lit == "impossible" and cfg.known == "stop":
             self._say("stopping: this target is known to be impossible (not re-proven here; "
@@ -642,36 +695,14 @@ class RamseyZero:
             self.exact = ExactSearch(self.ks, n)
             if self.exact.status == ExactSearch.IMPOSSIBLE:
                 return self._proven(self.exact.proof())
+            if self.exact.status == ExactSearch.FOUND:
+                res = self._accept(self.exact.solution(), "exact")
+                if res is not None:
+                    return res
         if cfg.init is not None:
-            starts = (load_colorings(cfg.init) if isinstance(cfg.init, (str, os.PathLike))
-                      else [np.asarray(c) for c in (cfg.init if isinstance(cfg.init, (list, tuple)) else [cfg.init])])
-            smaller = [c.astype(np.int8) for c in starts if c.shape == (n - 1, n - 1)]
-            if smaller:                 # valid colourings on n-1 vertices: the ascend route extends them
-                good = [c for c in smaller
-                        if (lambda cnt: cnt is not None and cnt.sum() == 0)(
-                            count_monochromatic(c, self.ks, time_limit=max(1.0, 0.1 * cfg.time)))]
-                for c in good:
-                    self._add_valid(n - 1, c, cap=max(24, len(good)))
-                self._say(f"{len(good)} valid starting colouring(s) on {n - 1} vertices for the ascend route"
-                          + (f" ({len(smaller) - len(good)} invalid ones ignored)" if len(good) < len(smaller) else ""))
-            same = [c for c in starts if c.shape == (n, n)]
-            col = same[0] if same else None
-            if col is None and not smaller:
-                self._say(f"starting colouring ignored: it has {starts[0].shape[0] if starts else 0} vertices, "
-                          f"expected {n} or {n - 1}")
-            elif col is not None:
-                col = col.astype(np.int8)
-                cnt = count_monochromatic(col, self.ks, time_limit=max(1.0, 0.1 * cfg.time))
-                if cnt is None:
-                    self._say("starting colouring ignored: too many forbidden cliques to count")
-                elif cnt.min() >= 0:
-                    score = float(np.dot(self.w, cnt))
-                    self._say(f"starting colouring loaded: score {score:g}")
-                    if score == 0:
-                        res = self._accept(col, "init")
-                        if res is not None:
-                            return res
-                    self._note_near(n, score, col)
+            res = self._load_starts()
+            if res is not None:
+                return res
         hb, next_hb = cfg.heartbeat, now() + cfg.heartbeat
         self.s_time = self.l_time = 0.0
         pulls = 0
@@ -779,12 +810,14 @@ def solve(ks, n, valid_below=None, **kw) -> Result:
 
     valid_below: optional valid colouring on n-1 vertices (seeds the 'ascend' route)."""
     cfg = Config(**kw)
+    if valid_below is not None:
+        valid_below = _coloring_array(valid_below, n - 1)
     if cfg.jobs == 0:
         cfg = replace(cfg, jobs=os.cpu_count() or 1)
     if cfg.jobs <= 1:
         rz = RamseyZero(ks, n, cfg)
         if valid_below is not None:
-            rz.valid[n - 1] = [np.asarray(valid_below, dtype=np.int8)]
+            rz.valid[n - 1] = [valid_below]
         return rz.run()
     shared = Shared()
     results, errors = [None] * cfg.jobs, []
@@ -796,7 +829,7 @@ def solve(ks, n, valid_below=None, **kw) -> Result:
             rz = RamseyZero(ks, n, c, worker=i, shared=shared)
             rz.t0 = t0
             if valid_below is not None:
-                rz.valid[n - 1] = [np.asarray(valid_below, dtype=np.int8)]
+                rz.valid[n - 1] = [valid_below]
             results[i] = rz.run()
         except BaseException as e:      # surface a worker's failure instead of hiding it
             errors.append(e)

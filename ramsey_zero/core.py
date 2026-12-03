@@ -174,13 +174,36 @@ def _tl(time_limit) -> float:
     return -1.0 if time_limit is None else max(0.0, float(time_limit))
 
 
+def _square_matrix(values, n=None):
+    a = np.asarray(values)
+    if a.ndim != 2 or a.shape[0] != a.shape[1] or (n is not None and a.shape[0] != n):
+        expected = "a square matrix" if n is None else f"a {n} x {n} matrix"
+        raise ValueError(f"expected {expected}, got shape {a.shape}")
+    return a
+
+
+def _coloring_array(col, n=None):
+    col = _square_matrix(col, n)
+    if col.dtype == np.int8:
+        return np.ascontiguousarray(col)
+    if col.dtype.kind not in "biuf":
+        raise ValueError("edge colours must be integers")
+    with np.errstate(invalid="ignore", over="ignore"):
+        out = np.ascontiguousarray(col, dtype=np.int8)
+    changed = out != col
+    np.fill_diagonal(changed, False)           # the native kernels ignore the diagonal
+    if changed.any():
+        raise ValueError("edge colours must be representable as int8 integers")
+    return out
+
+
 def count_monochromatic(col: np.ndarray, ks, time_limit=None):
     """Exact number of monochromatic K_{k_c} in each colour c (C bitset counter).
 
     Counting is quick for good colourings but can take arbitrarily long for bad ones with
     large k (the cliques are listed one by one).  With a time_limit (seconds) the function
     returns None when the count does not finish in time."""
-    col = np.ascontiguousarray(col, dtype=np.int8)
+    col = _coloring_array(col)
     n = col.shape[0]
     k = np.ascontiguousarray(ks, dtype=np.int32)
     out = np.zeros(len(ks), dtype=np.int64)
@@ -192,7 +215,7 @@ def count_monochromatic(col: np.ndarray, ks, time_limit=None):
 def vertex_counts(col: np.ndarray, ks, time_limit=None):
     """out[c, v] = number of monochromatic K_{k_c} of colour c containing vertex v
     (None if a time_limit in seconds was given and the count did not finish)."""
-    col = np.ascontiguousarray(col, dtype=np.int8)
+    col = _coloring_array(col)
     n = col.shape[0]
     k = np.ascontiguousarray(ks, dtype=np.int32)
     out = np.zeros(len(ks) * n, dtype=np.int64)
@@ -209,13 +232,18 @@ def find_clique(adj: np.ndarray, j: int, cand=None, time_limit=None):
 
     Returns a sorted list of j vertices, None when there is none (complete branch and bound,
     so None is a proof), or TIMEOUT when time_limit seconds were not enough."""
-    adj = np.ascontiguousarray(adj, dtype=np.int8)
+    adj = _square_matrix(adj)
     n = adj.shape[0]
+    m = None if cand is None else np.ascontiguousarray(np.asarray(cand, dtype=bool), dtype=np.int8)
+    if m is not None and m.shape != (n,):
+        raise ValueError(f"candidate mask must have shape ({n},)")
     if j <= 0:
         return []
     if j > n:
         return None
-    m = None if cand is None else np.ascontiguousarray(np.asarray(cand, dtype=bool), dtype=np.int8)
+    adj = np.ascontiguousarray(adj, dtype=bool).view(np.int8)
+    if not np.array_equal(adj, adj.T):
+        raise ValueError("adjacency must be symmetric")
     out = np.zeros(j, dtype=np.int32)
     rc = LIB.rz_find_clique(n, _ptr(adj, C.c_int8), None if m is None else _ptr(m, C.c_int8), int(j),
                             _tl(time_limit), _ptr(out, C.c_int))
@@ -230,10 +258,7 @@ def find_clique(adj: np.ndarray, j: int, cand=None, time_limit=None):
 
 def find_independent_set(adj: np.ndarray, j: int, cand=None, time_limit=None):
     """An independent set of size j of the graph `adj` inside `cand`: see find_clique."""
-    adj = np.asarray(adj)
-    comp = (adj == 0).astype(np.int8)
-    np.fill_diagonal(comp, 0)
-    return find_clique(comp, j, cand, time_limit)
+    return find_clique(np.asarray(adj) == 0, j, cand, time_limit)
 
 
 @dataclass
@@ -254,6 +279,8 @@ class Engine:
         self._k = np.ascontiguousarray(self.ks, dtype=np.int32)
         w = np.ones(self.r) if weights is None else np.asarray(weights, dtype=np.float64)
         self._w = np.ascontiguousarray(w, dtype=np.float64)
+        if self._w.shape != (self.r,):
+            raise ValueError("expected one weight per colour")
         self.h = LIB.rz_create(n, self.r, _ptr(self._k, C.c_int), _ptr(self._w, C.c_double),
                                C.c_ulonglong(seed & 0xFFFFFFFFFFFFFFFF))
         if not self.h:
@@ -271,13 +298,15 @@ class Engine:
         LIB.rz_seed(self.h, C.c_ulonglong(s & 0xFFFFFFFFFFFFFFFF))
 
     def set_weights(self, w):
-        self._w = np.ascontiguousarray(w, dtype=np.float64)
+        weights = np.ascontiguousarray(w, dtype=np.float64)
+        if weights.shape != (self.r,):
+            raise ValueError("expected one weight per colour")
+        self._w = weights
         LIB.rz_set_weights(self.h, _ptr(self._w, C.c_double))
 
     def set_space(self, space):
         if space.n != self.n:
             raise ValueError("space size mismatch")
-        self.space = space
         reps = space.reps if space.sym else np.zeros(1, np.int32)
         rsz = space.rsz if space.sym else np.zeros(1, np.int32)
         rc = LIB.rz_set_orbits(self.h, space.V, _ptr(space.optr, C.c_int), _ptr(space.oedges, C.c_int),
@@ -285,12 +314,14 @@ class Engine:
                                _ptr(reps, C.c_int), _ptr(rsz, C.c_int))
         if rc != 0:
             raise ValueError(f"rz_set_orbits failed with code {rc}")
+        self.space = space
+        self.ready = False
 
     def set_coloring(self, col: np.ndarray, time_limit=None) -> bool:
         """Load a colouring and count its cliques.  Returns True when loaded.  With a
         time_limit (seconds) it returns False if the count did not finish in time; the engine
         then holds no colouring and needs a successful set_coloring before the next search."""
-        self._col = np.ascontiguousarray(col, dtype=np.int8)
+        self._col = _coloring_array(col, self.n)
         rc = LIB.rz_set_coloring(self.h, _ptr(self._col, C.c_int8), _tl(time_limit))
         self.ready = rc == 0
         if rc not in (0, -3):

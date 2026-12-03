@@ -11,6 +11,7 @@ import gzip
 import json
 import os
 import time
+from operator import index
 
 import numpy as np
 
@@ -80,7 +81,7 @@ def _max_clique(nbr, n, stop_at=None, deadline=None):
     def expand(R, P):
         nonlocal best
         calls[0] += 1
-        if deadline is not None and calls[0] % 2000 == 0 and time.time() > deadline:
+        if deadline is not None and (calls[0] - 1) % 2000 == 0 and time.time() >= deadline:
             raise VerificationTimeout()
         order, bounds = colour_sort(P)
         for i in range(len(order) - 1, -1, -1):
@@ -88,6 +89,9 @@ def _max_clique(nbr, n, stop_at=None, deadline=None):
                 return
             v = order[i]
             R2 = R + [v]
+            if stop_at is not None and len(R2) >= stop_at:
+                best = R2
+                return
             P2 = P & nb[v]
             if P2:
                 expand(R2, P2)
@@ -102,6 +106,8 @@ def _max_clique(nbr, n, stop_at=None, deadline=None):
 
 
 def clique_number(col, c, stop_at=None, deadline=None):
+    if deadline is not None and time.time() >= deadline:
+        raise VerificationTimeout()
     col = np.asarray(col)
     n = col.shape[0]
     nbr = []
@@ -119,15 +125,22 @@ def verify(col, ks, verbose=False, time_limit=None):
 
     time_limit (seconds): give up after that long; 'valid' is then None and 'complete' False
     (the colours checked so far are reported).  Without a limit the check always completes."""
+    try:
+        ks = [index(k) for k in ks]
+    except TypeError:
+        ks = []
+    if not ks or min(ks) < 1:
+        return {"valid": False, "complete": True, "reason": "expected positive integer clique sizes"}
     col = np.asarray(col)
+    if col.ndim != 2 or col.shape[0] != col.shape[1]:
+        return {"valid": False, "complete": True, "reason": "matrix must be square"}
     n = col.shape[0]
-    assert col.shape == (n, n)
     off = ~np.eye(n, dtype=bool)
     if not (col == col.T).all():
         return {"valid": False, "complete": True, "reason": "matrix not symmetric"}
     vals = col[off]
-    if vals.size and (vals.min() < 0 or vals.max() >= len(ks)):
-        return {"valid": False, "complete": True, "reason": "colour out of range"}
+    if not np.isin(vals, np.arange(len(ks))).all():
+        return {"valid": False, "complete": True, "reason": "edge colour must be an integer in range"}
     t0 = time.time()
     deadline = None if time_limit is None else t0 + time_limit
     omegas, witnesses, complete = [], [], True
@@ -174,7 +187,7 @@ def to_graph6(adj):
 
 def from_graph6(line):
     """0/1 adjacency matrix from a graph6 string (the format of McKay's and Exoo's data)."""
-    data = [ord(c) - 63 for c in line.strip()]
+    data = [ord(c) - 63 for c in line.strip().removeprefix(">>graph6<<")]
     if not data or min(data) < 0 or max(data) > 63:
         raise ValueError("not a graph6 string")
     if data[0] < 63:
@@ -183,12 +196,12 @@ def from_graph6(line):
         n, pos = (data[1] << 12) | (data[2] << 6) | data[3], 4
     else:
         raise ValueError("graph6 with more than 258047 vertices is not supported")
+    need = n * (n - 1) // 2
+    if len(data) - pos != (need + 5) // 6:
+        raise ValueError("graph6 payload length does not match the vertex count")
     bits = []
     for v in data[pos:]:
         bits.extend((v >> s) & 1 for s in (5, 4, 3, 2, 1, 0))
-    need = n * (n - 1) // 2
-    if len(bits) < need:
-        raise ValueError("graph6 string too short")
     adj = np.zeros((n, n), dtype=np.int8)
     t = 0
     for j in range(1, n):
@@ -273,7 +286,10 @@ def load_colorings(path):
     name = str(path).lower()
     if name.endswith((".g6", ".g6.gz", ".g6.txt")) or (not any(ch in "-." for ch in body[0])
                                                        and any(ch not in "0123456789" for ch in body[0])):
-        return [coloring_from_graph(from_graph6(ln)) for ln in body if not ln.startswith(">>")]
+        graphs = [coloring_from_graph(from_graph6(ln)) for ln in body if ln != ">>graph6<<"]
+        if not graphs:
+            raise ValueError(f"{path}: no graph after graph6 header")
+        return graphs
     return [_matrix_rows(body)]
 
 

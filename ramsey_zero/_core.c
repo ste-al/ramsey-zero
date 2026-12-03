@@ -45,7 +45,7 @@
 
 #define MAXW 8
 #define MAXR 8
-#define MAXK 64
+#define MAXK (64 * MAXW)
 
 typedef uint64_t u64;
 typedef long long ll;
@@ -344,7 +344,8 @@ typedef struct {
     int *reps, *rsz;
     ll *Lrep;        /* r * R */
     /* edge-mode data */
-    int *bad, *badpos, *badlist, nbad, bad_ok;
+    ll *bad;
+    int *badpos, *badlist, nbad, bad_ok;
     int bad_cur;     /* next edge (u*n+v) of an unfinished build of bad[]; 0 = none */
     /* best-so-far of the last search */
     int8_t *bestcol;
@@ -400,7 +401,7 @@ static void full_counts(RZ *z, ll *out, BG *bg) {
 
 /* ---------------- edge-mode bookkeeping ---------------- */
 static void bad_add(RZ *z, int e, int d) {
-    int old = z->bad[e], nw = old + d;
+    ll old = z->bad[e], nw = old + d;
     z->bad[e] = nw;
     if (old == 0 && nw > 0) { z->badpos[e] = z->nbad; z->badlist[z->nbad++] = e; }
     else if (old > 0 && nw == 0) {
@@ -427,7 +428,7 @@ static int build_bad(RZ *z, BG *bg) {
     int n = z->n, first = 1;
     int u0 = z->bad_cur / n, v0 = z->bad_cur % n;
     if (z->bad_cur == 0) {
-        memset(z->bad, 0, sizeof(int) * n * n);
+        memset(z->bad, 0, sizeof(*z->bad) * n * n);
         z->nbad = 0;
     }
     z->bad_ok = 0;
@@ -440,7 +441,7 @@ static int build_bad(RZ *z, BG *bg) {
             first = 0;
             if (x > 0) {
                 int e = u * n + v;
-                z->bad[e] = (int)x;
+                z->bad[e] = x;
                 z->badpos[e] = z->nbad;
                 z->badlist[z->nbad++] = e;
             }
@@ -559,7 +560,7 @@ RZ_API void *rz_create(int n, int r, const int *k, const double *wt, unsigned lo
     z->col = (int8_t *)malloc((size_t)n * n);
     z->bestcol = (int8_t *)malloc((size_t)n * n);
     z->eorb = (int *)malloc(sizeof(int) * n * n);
-    z->bad = (int *)calloc((size_t)n * n, sizeof(int));
+    z->bad = (ll *)calloc((size_t)n * n, sizeof(*z->bad));
     z->badpos = (int *)calloc((size_t)n * n, sizeof(int));
     z->badlist = (int *)calloc((size_t)n * n, sizeof(int));
     for (int i = 0; i < n * n; i++) { z->col[i] = 0; z->eorb[i] = -1; }
@@ -591,37 +592,54 @@ RZ_API int rz_set_orbits(void *h, int V, const int *optr, const int *oedges, int
                   const int *reps, const int *rsz) {
     RZ *z = (RZ *)h;
     int n = z->n;
-    free(z->optr); free(z->oe); free(z->ocol); free(z->tabu); free(z->mark);
+    if (V < 0 || optr[0] != 0) return -1;
+    int E = optr[V];
+    if (E < 0 || E > n * (n - 1) / 2) return -1;
+    if (sym) {
+        int tot = 0;
+        if (R < 1 || R > n) return -3;
+        for (int i = 0; i < R; i++) {
+            if (reps[i] < 0 || reps[i] >= n || rsz[i] < 1 || rsz[i] > n) return -3;
+            tot += rsz[i];
+        }
+        if (tot != n) return -3;
+        if (E != n * (n - 1) / 2) return -4;
+    }
+    /* Check the new partition before replacing a usable search state. */
+    int *eorb = (int *)malloc(sizeof(int) * n * n);
+    int *oe = (int *)malloc(sizeof(int) * (E > 0 ? E : 1));
+    if (!eorb || !oe) { free(eorb); free(oe); return -1; }
+    for (int i = 0; i < n * n; i++) eorb[i] = -1;
+    for (int o = 0; o < V; o++) {
+        if (optr[o] >= optr[o + 1] || optr[o + 1] > E) { free(eorb); free(oe); return -1; }
+        for (int t = optr[o]; t < optr[o + 1]; t++) {
+            int u = oedges[2 * t], v = oedges[2 * t + 1];
+            if (u < 0 || v < 0 || u >= n || v >= n || u == v) { free(eorb); free(oe); return -1; }
+            if (eorb[u * n + v] != -1) { free(eorb); free(oe); return -2; }
+            eorb[u * n + v] = eorb[v * n + u] = o;
+            oe[t] = u < v ? u * n + v : v * n + u;
+        }
+    }
+    free(z->optr); free(z->oe); free(z->eorb); free(z->ocol); free(z->tabu); free(z->mark);
     free(z->reps); free(z->rsz); free(z->Lrep);
+    z->reps = NULL; z->rsz = NULL; z->Lrep = NULL;
+    z->ready = 0;
     z->V = V;
     z->optr = (int *)malloc(sizeof(int) * (V + 1));
     memcpy(z->optr, optr, sizeof(int) * (V + 1));
-    int E = optr[V];
-    z->oe = (int *)malloc(sizeof(int) * (E > 0 ? E : 1));
+    z->oe = oe; z->eorb = eorb;
     z->ocol = (int8_t *)calloc(V > 0 ? V : 1, 1);
     z->tabu = (ll *)calloc(V > 0 ? V : 1, sizeof(ll));
     z->mark = (int *)calloc(V > 0 ? V : 1, sizeof(int));
     z->stamp = 0;
-    for (int i = 0; i < n * n; i++) z->eorb[i] = -1;
-    for (int o = 0; o < V; o++)
-        for (int t = optr[o]; t < optr[o + 1]; t++) {
-            int u = oedges[2 * t], v = oedges[2 * t + 1];
-            if (u < 0 || v < 0 || u >= n || v >= n || u == v) return -1;
-            if (z->eorb[u * n + v] != -1) return -2; /* edge in two orbits */
-            z->eorb[u * n + v] = z->eorb[v * n + u] = o;
-            z->oe[t] = u < v ? u * n + v : v * n + u;
-        }
     z->sym = sym;
     z->R = sym ? R : 0;
-    z->reps = NULL; z->rsz = NULL; z->Lrep = NULL;
     if (sym) {
-        int tot = 0;
         z->reps = (int *)malloc(sizeof(int) * R);
         z->rsz = (int *)malloc(sizeof(int) * R);
         z->Lrep = (ll *)calloc((size_t)z->r * R, sizeof(ll));
-        for (int i = 0; i < R; i++) { z->reps[i] = reps[i]; z->rsz[i] = rsz[i]; tot += rsz[i]; }
-        if (tot != n) return -3;
-        if (E != n * (n - 1) / 2) return -4; /* sym mode requires all edges free */
+        memcpy(z->reps, reps, sizeof(int) * R);
+        memcpy(z->rsz, rsz, sizeof(int) * R);
     }
     z->bad_ok = 0; z->bad_cur = 0;
     return 0;
@@ -681,8 +699,6 @@ RZ_API int rz_count_coloring(int n, int r, const int8_t *col, const int *k, doub
     for (int c = 0; c < r && c < MAXR; c++) wt[c] = 1.0;
     RZ *z = (RZ *)rz_create(n, r, k, wt, 1);
     if (!z) { for (int c = 0; c < r && c < MAXR; c++) out[c] = -1; return -1; }
-    int V = 0, optr = 0;
-    rz_set_orbits(z, V, &optr, NULL, 0, 0, NULL, NULL);
     int rc = rz_set_coloring(z, col, tlim);
     for (int c = 0; c < r; c++) out[c] = rc == 0 ? z->cnt[c] : -1;
     rz_free(z);
@@ -716,10 +732,8 @@ RZ_API int rz_vertex_counts(int n, int r, const int8_t *col, const int *k, doubl
     for (int c = 0; c < r && c < MAXR; c++) wt[c] = 1.0;
     RZ *z = (RZ *)rz_create(n, r, k, wt, 1);
     if (!z) { for (int i = 0; i < r * n && r <= MAXR; i++) out[i] = -1; return -1; }
-    int optr = 0;
     BG bg;
     bg_init(&bg, now_sec(), tlim);
-    rz_set_orbits(z, 0, &optr, NULL, 0, 0, NULL, NULL);
     /* load the graph only: the per-vertex counts below are all that is needed */
     int ok = 1;
     for (int u = 0; u < n && ok; u++)
@@ -842,9 +856,7 @@ RZ_API int rz_search_edge(void *h, ll maxit, double tlim, int tenure, int trand,
     ll it = 0, last_imp = 0;
     int fails = 0;
     int verts[MAXK + 2];
-    int ncap = MAXK * MAXK + (nsample > 0 ? nsample : 0) + 8;
-    if (mode != 0 && nsample <= 0) ncap = V + MAXK * MAXK + 8;
-    int *cand = (int *)malloc(sizeof(int) * ncap);
+    int *cand = (int *)malloc(sizeof(int) * (V > 0 ? V : 1));  /* each orbit occurs at most once */
     double T = temp, cool = (stall > 0) ? pow(0.02, 1.0 / (double)stall) : 1.0;
     while (it < maxit && !solved(z)) {
         if (tlim >= 0 && (mode != 2 || (it & 15) == 0) && now_sec() - t0 > tlim) break;  /* tlim < 0: unlimited */
@@ -970,7 +982,7 @@ RZ_API int rz_search_sym(void *h, ll maxit, double tlim, int tenure, int trand, 
     memcpy(z->bestcol, z->col, (size_t)n * n);
     for (int o = 0; o < V; o++) z->tabu[o] = 0;
     ll it = 0, last_imp = 0;
-    int *cand = (int *)malloc(sizeof(int) * (V + MAXK * MAXK + 8));
+    int *cand = (int *)malloc(sizeof(int) * (V > 0 ? V : 1));
     int *kick_o = (int *)malloc(sizeof(int) * (kick > 0 ? kick : 1));
     int8_t *kick_c = (int8_t *)malloc(kick > 0 ? kick : 1);
     ll *save = (ll *)malloc(sizeof(ll) * ((size_t)r * z->R + r));
@@ -1202,10 +1214,8 @@ RZ_API int rx_run(void *h, ll max_nodes, double tlim, double *stats) {
     while (x->status == 0) {
         if (x->p >= x->E) { x->status = 1; break; }
         if (x->p < 0) { x->status = 2; x->reason = 0; break; }
-        if ((++iters & 1023) == 0) {
-            if (max_nodes > 0 && x->nodes - start >= max_nodes) break;
-            if (tlim >= 0 && now_sec() - t0 > tlim) break;
-        }
+        if (max_nodes > 0 && x->nodes - start >= max_nodes) break;
+        if (tlim >= 0 && (iters++ & 1023) == 0 && now_sec() - t0 >= tlim) break;
         int p = x->p, u = x->pu[p], w = x->pw[p];
         int old = x->cur[p];
         if (old >= 0) rx_unassign(x, u, w, old);
@@ -1264,7 +1274,8 @@ RZ_API void rx_get(void *h, int8_t *out) {
  *  - value (o, c) is feasible iff adding orbit o to colour c closes no K_{k_c}.  Any new
  *    clique contains an edge of o, and the group maps that edge to the orbit's first edge
  *    (u, v) while preserving the colouring, so it suffices to test whether the common
- *    colour-c neighbourhood of u and v (with o added) contains a K_{k_c - 2}.
+ *    colour-c neighbourhood of u and v (with o added) contains a K_{k_c - 2}. Without
+ *    that symmetry guarantee, check every edge of the variable.
  *  - forward checking: after an assignment to colour c every unassigned orbit re-tests c;
  *    an empty domain is a conflict.  Domains are therefore always exact.
  *  - variable order: smallest domain first (ties: random rank, fixed per restart).
@@ -1274,12 +1285,16 @@ RZ_API void rx_get(void *h, int8_t *out) {
  *    frozen), only the lowest-numbered one is tried; such colours are interchangeable.
  *  - optional degree caps dmax[c] (valid for every colouring, see the exact search above).
  * ===================================================================================== */
+typedef struct { int u, v; } OrbitEdge;
+
 typedef struct {
     int n, W, r, V;
     int k[MAXR], dmax[MAXR], prevsame[MAXR];
     ll used[MAXR];            /* edges (frozen + assigned) per colour */
     u64 *adj;                 /* r * n * W */
-    int *optr, *oe;
+    int *optr;
+    OrbitEdge *oe;
+    u64 *rep_rows;            /* two neighbourhoods of the representative edge in each trial orbit */
     int8_t *val;              /* colour of each orbit, -1 = unassigned */
     uint8_t *dom, *dom0;      /* feasible colours per orbit (bitmask); dom0 = at the root */
     int *rank;                /* tie-break rank per orbit */
@@ -1347,29 +1362,56 @@ static int has_clique(const u64 *adj, int W, const u64 *S, int j) {
 }
 
 static void ox_set(OX *x, int o, int c, int on) {
-    int n = x->n;
     for (int t = x->optr[o]; t < x->optr[o + 1]; t++) {
-        int e = x->oe[t], u = e / n, v = e % n;
+        int u = x->oe[t].u, v = x->oe[t].v;
         if (on) { setb(OXROW(x, c, u), v); setb(OXROW(x, c, v), u); }
         else { clrb(OXROW(x, c, u), v); clrb(OXROW(x, c, v), u); }
     }
 }
 
-static int ox_feasible(OX *x, int o, int c) {
-    int n = x->n, W = x->W, j = x->k[c] - 2;
-    if (j < 1) return 0;                      /* k_c <= 2: colour c may not contain an edge */
-    int e = x->oe[x->optr[o]], u = e / n, v = e % n;
-    int single = (x->optr[o + 1] - x->optr[o] == 1);
-    if (!single) ox_set(x, o, c, 1);
-    const u64 *au = OXROW(x, c, u), *av = OXROW(x, c, v);
-    u64 S[MAXW];
-    for (int w = 0; w < W; w++) S[w] = au[w] & av[w];
-    int ok = !has_clique(x->adj + (size_t)c * n * W, W, S, j);
-    if (ok && x->dmax[c] < n - 1) {
-        int du = single, dv = single;
-        for (int w = 0; w < W; w++) { du += popc(au[w]); dv += popc(av[w]); }
-        if (du > x->dmax[c] || dv > x->dmax[c]) ok = 0;
+/* Common neighbours after a trial assignment, or -1 if an endpoint exceeds its
+   degree cap. For a singleton only its endpoints' degrees need the missing edge. */
+static inline int ox_common(OX *x, OrbitEdge e, int c, const u64 *extra, int single, u64 *S) {
+    int W = x->W, du = single, dv = single, common = 0;
+    const u64 *au = OXROW(x, c, e.u), *av = OXROW(x, c, e.v);
+    for (int w = 0; w < W; w++) {
+        u64 ru = au[w], rv = av[w];
+        if (extra) { ru |= extra[w]; rv |= extra[W + w]; }
+        S[w] = ru & rv;
+        common += popc(S[w]);
+        if (x->dmax[c] < x->n - 1) { du += popc(ru); dv += popc(rv); }
     }
+    return du > x->dmax[c] || dv > x->dmax[c] ? -1 : common;
+}
+
+static int ox_feasible(OX *x, int o, int c) {
+    int j = x->k[c] - 2;
+    if (j < 1) return 0;                       /* k_c <= 2: colour c may not contain an edge */
+    int start = x->optr[o], end = x->optr[o + 1], single = end - start == 1;
+    const u64 *adj = x->adj + (size_t)c * x->n * x->W;
+    u64 S[MAXW];
+    if (!single && !(x->flags & 32)) {
+        /* Arbitrary tied edges, or a frozen base that can break the group's symmetry. */
+        ox_set(x, o, c, 1);
+        int ok = 1;
+        for (int t = start; t < end; t++) {
+            int common = ox_common(x, x->oe[t], c, NULL, 0, S);
+            if (common < 0 || (common >= j && (j == 1 || has_clique(adj, x->W, S, j)))) {
+                ok = 0; break;
+            }
+        }
+        ox_set(x, o, c, 0);
+        return ok;
+    }
+    const u64 *extra = single ? NULL : x->rep_rows + (size_t)o * 2 * x->W;
+    int common = ox_common(x, x->oe[start], c, extra, single, S);
+    if (common < 0) return 0;
+    if (common < j) return 1;
+    if (j == 1) return 0;                      /* the representative already closes a triangle */
+    /* A larger clique can use other edges of this same orbit inside S. Install them
+       only when the common neighbourhood is large enough to need a clique test. */
+    if (!single) ox_set(x, o, c, 1);
+    int ok = !has_clique(adj, x->W, S, j);
     if (!single) ox_set(x, o, c, 0);
     return ok;
 }
@@ -1402,7 +1444,7 @@ static void ox_shuffle(OX *x, int randomise) {
 RZ_API void ox_free(void *h) {
     OX *x = (OX *)h;
     if (!x) return;
-    free(x->adj); free(x->optr); free(x->oe); free(x->val); free(x->dom); free(x->dom0);
+    free(x->adj); free(x->optr); free(x->oe); free(x->rep_rows); free(x->val); free(x->dom); free(x->dom0);
     free(x->rank); free(x->stk_o); free(x->stk_trail); free(x->stk_c); free(x->stk_tried);
     free(x->trail_o); free(x->trail_m); free(x->col0); free(x->phase); free(x->act);
     free(x);
@@ -1415,18 +1457,24 @@ RZ_API void ox_free(void *h) {
    8 / 16 = try colours with the smallest / largest clique size first (ties: as before).
    Measured on circulant (3,17), (3,19) and (4,10) record spaces: smallest-first finds
    colourings 1.3-4x sooner than a random order, largest-first is 3-8x slower.
-   The flags change the order of the search only, never its completeness.
+   32 = the edges of each variable form a group orbit and all edges are free.
    Returns NULL on bad input. */
 RZ_API void *ox_create(int n, int r, const int *k, int V, const int *optr, const int *oedges,
                        const int8_t *base, const int *dmax, int flags, unsigned long long seed) {
     if (n < 1 || n > 64 * MAXW || r < 1 || r > MAXR || V < 0) return NULL;
+    if (optr[0] != 0 || optr[V] > n * (n - 1) / 2) return NULL;
+    for (int o = 0; o < V; o++) if (optr[o] >= optr[o + 1]) return NULL;
     OX *x = (OX *)calloc(1, sizeof(OX));
     if (!x) return NULL;
     x->n = n; x->r = r; x->V = V; x->W = (n + 63) / 64;
     int E = optr[V];
     x->adj = (u64 *)calloc((size_t)r * n * x->W, sizeof(u64));
     x->optr = (int *)malloc(sizeof(int) * (V + 1));
-    x->oe = (int *)malloc(sizeof(int) * (E > 0 ? E : 1));
+    x->oe = (OrbitEdge *)malloc(sizeof(OrbitEdge) * (E > 0 ? E : 1));
+    if ((flags & 32) && E > V) {
+        x->rep_rows = (u64 *)calloc((size_t)V * 2 * x->W, sizeof(u64));
+        if (!x->rep_rows) { ox_free(x); return NULL; }
+    }
     x->val = (int8_t *)malloc(V + 1);
     x->dom = (uint8_t *)malloc(V + 1);
     x->dom0 = (uint8_t *)malloc(V + 1);
@@ -1456,18 +1504,27 @@ RZ_API void *ox_create(int n, int r, const int *k, int V, const int *optr, const
     /* mark free edges, load frozen ones */
     char *isfree = (char *)calloc((size_t)n * n, 1);
     int bad = 0;
-    for (int o = 0; o < V && !bad; o++)
+    for (int o = 0; o < V && !bad; o++) {
         for (int t = optr[o]; t < optr[o + 1]; t++) {
             int u = oedges[2 * t], v = oedges[2 * t + 1];
             if (u < 0 || v < 0 || u >= n || v >= n || u == v || isfree[u * n + v]) { bad = 1; break; }
             isfree[u * n + v] = isfree[v * n + u] = 1;
-            x->oe[t] = u < v ? u * n + v : v * n + u;
+            x->oe[t] = (OrbitEdge){u, v};
+            if (x->rep_rows && optr[o + 1] - optr[o] > 1) {
+                OrbitEdge rep = x->oe[optr[o]];
+                u64 *rows = x->rep_rows + (size_t)o * 2 * x->W;
+                if (u == rep.u) setb(rows, v);
+                if (v == rep.u) setb(rows, u);
+                if (u == rep.v) setb(rows + x->W, v);
+                if (v == rep.v) setb(rows + x->W, u);
+            }
         }
+    }
     for (int u = 0; u < n && !bad; u++)
         for (int v = u + 1; v < n; v++) {
             if (isfree[u * n + v]) continue;
             int c = base ? base[u * n + v] : -1;
-            if (c < 0 || c >= r) { bad = 1; break; }
+            if (c < 0 || c >= r || base[v * n + u] != c) { bad = 1; break; }
             x->col0[u * n + v] = x->col0[v * n + u] = (int8_t)c;
             setb(OXROW(x, c, u), v); setb(OXROW(x, c, v), u);
             x->used[c]++;
@@ -1519,12 +1576,11 @@ RZ_API void ox_restart(void *h, unsigned long long seed) {
 RZ_API int ox_run(void *h, ll max_nodes, double tlim, double *stats) {
     OX *x = (OX *)h;
     double t0 = now_sec();
-    ll start = x->nodes, iters = 0;
+    ll start = x->nodes;
     int V = x->V, r = x->r;
     while (x->status == 0) {
-        ++iters;                                /* one step can be slow (V clique tests): check every time */
         if (max_nodes > 0 && x->nodes - start >= max_nodes) break;
-        if (tlim >= 0 && now_sec() - t0 > tlim) break;
+        if (tlim >= 0 && now_sec() - t0 >= tlim) break; /* a step can do V clique tests */
         int d = x->depth;
         if (x->fresh) {                         /* choose the next orbit: smallest domain */
             int bo = -1, bs = 99, br = 0;
@@ -1607,7 +1663,7 @@ RZ_API void ox_get(void *h, int8_t *out) {
     memcpy(out, x->col0, (size_t)n * n);
     for (int o = 0; o < x->V; o++)
         for (int t = x->optr[o]; t < x->optr[o + 1]; t++) {
-            int e = x->oe[t], u = e / n, v = e % n;
+            int u = x->oe[t].u, v = x->oe[t].v;
             out[u * n + v] = out[v * n + u] = x->val[o];
         }
     for (int i = 0; i < n; i++) out[i * n + i] = -1;

@@ -103,6 +103,11 @@ two ways. Either it finds a colouring, or it exhausts the space, which proves th
 colouring with that symmetry exists; the space is then retired. Most spaces are decided in
 milliseconds, so the time goes to the few that stay open.
 
+For each trial colour, the search checks the common neighbours of a representative edge.
+Their number settles triangle tests and rules out larger cliques when too few vertices
+remain. Only the remaining trials need to add the orbit and search inside that neighbourhood.
+For tied edges without a guaranteed symmetry, the search checks every edge in the variable.
+
 **Tier L: local search, chosen by a bandit.** Tabu search with exact incremental
 bookkeeping, on four kinds of arm:
 
@@ -267,9 +272,10 @@ print(to_graph6(G), verify(res.coloring, [4, 5]))
   cores), `routes` (any of `sym,weak,descend,ascend,full`), `spaces` (only symmetric spaces
   whose name matches, e.g. `"circ*"`), `init` (a file to start from, see below),
   `known="warn"` / `--ignore-known`, `exact=False` / `--no-exact`.
-* `--init FILE`: a colouring on `n` vertices starts the local search there; valid colourings
-  on `n-1` vertices are handed to the ascend route, which extends them by one vertex and
-  repairs. The file can be a certificate, a plain colour matrix (also numbered from 1 with 0
+* `--init FILE` checks the supplied colourings on `n` vertices and keeps the best starts
+  for local search. Valid colourings on `n-1` vertices seed the ascend route, which resumes
+  recent exact extensions across time slices and also tries local repair.
+  The file can be a certificate, a plain colour matrix (also numbered from 1 with 0
   on the diagonal, as in the ramsey-witnesses files), a graph6 file with one graph per line,
   or a numpy-printed 0/1 matrix (AlphaEvolve's files), optionally gzipped. For graphs, edges
   are colour 0. So published graphs such as McKay's `r46_35some.g6` can be extended directly.
