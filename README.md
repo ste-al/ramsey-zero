@@ -19,6 +19,7 @@ python -m ramsey_zero solve 3 20 --n 110 --time 300 --jobs 4
 python -m ramsey_zero climb 3 3 --from 3 --to 10   # finds K_3..K_5, proves K_6 impossible: R(3,3) = 6
 python -m ramsey_zero climb 4 6 --from 30 --to 36 --time-per-n 600 --jobs 0   # 0 = all cores
 python -m ramsey_zero verify certificates/R5-5_n42.txt
+python certificates/check_copies.py                # rebuild and check the copy-construction certificates
 python -m ramsey_zero compare results/R4-6_n35.txt r46_35some.g6   # is my graph a known one?
 python -m ramsey_zero surgery 3 23 --from "circulant 150:5,15,18,24,25,26,32,60,68,70,74" --n 140 --free "mod 5=0"
                                                    # R(3,23) >= 141 from a (3,24)-graph, about 4 min
@@ -363,7 +364,7 @@ of it was blocked at once, but `0-69` was not. For R(3,28) on 181 vertices from 
 12 deletions inside it work. Larger sets take longer per step, and the final proof that a
 graph has no independent k-set grows with the graph (about 1 minute at 140 vertices).
 
-## Status of the problem (2 December 2026)
+## Status of the problem (10 December 2026)
 
 From Radziszowski's dynamic survey DS1.18 (24 April 2026) and everything posted since that
 could be traced to a paper or a public witness file. `ramsey_zero/known.py` holds the same
@@ -391,6 +392,9 @@ values with sources; the program uses them only for reporting.
 | R(4,20) | 252 | | Yu, Aug 2026 |
 | R(5,5) | 43 | 46 | conjectured to be 43 |
 | R(5,6), R(5,7), R(5,8) | 59, 80, 101 | 85, 133, 193 | |
+| R(5,19), R(5,23) | 421, 611 | | circulants on 420 and 610, James A. Liu, Dec 2026 (survey: 411, 521) |
+| R(5,20), R(5,21), R(5,22) | 461, 501, 526 | | five copies of published R(3,17), R(3,18), R(3,19) graphs, `certificates/` (Dec 2026; survey: 424, 441, 492) |
+| R(5,25), R(5,26), R(5,27) | 651, 701, 751 | | five copies of R(3,22), R(3,23), R(3,24) graphs, `certificates/` (Dec 2026; not in the survey table) |
 | R(6,6), R(6,7) | 102, 115 | 160, 270 | |
 | R(6,8) | 135 | 423 | lower bound: Cremer, Oct 2026 |
 
@@ -402,6 +406,7 @@ values with sources; the program uses them only for reporting.
 | R(3,3,6) | 61 | 91 | upper bound: Boza, Mar 2026 |
 | R(3,3,7), R(3,3,8) | 85, 103 | | Exoo's linear colourings |
 | R(3,3,9) ... R(3,3,15) | 133, 150, 183, 203, 232, 267, 278 | | all but k = 10 raised by circulants (Dauth, Oct 2026) |
+| R(3,3,26) | 841 | | Beisel's six copies of the 140-vertex R(3,23) graph, `certificates/` (Dec 2026; survey formula: 637) |
 | R(3,4,4), R(3,4,5) | 55, 89 | 77, 157 | upper bound for R(3,4,5): Boza 2026 |
 | R(3,4,6) ... R(3,4,9) | 117, 152, 193, 242 | | 193 is just the formula 4 R(4,7) - 3 |
 | R(3,5,5), R(3,5,6), R(3,5,7) | 140, 192, 267 | | Courties, Nov 2026, by composing smaller colourings (survey: 139, 181, 241) |
@@ -419,7 +424,9 @@ unrefereed upper bounds, because an upper bound makes it refuse to search.
 (R(3,13), R(3,18), R(4,13) to R(4,20)), coding agents (R(3,17) >= 93, R(6,8) >= 135,
 R(8,10) >= 345, R(7,12) >= 420, R(3,18) >= 101, R(4,18) >= 212), exact searches over
 circulant colourings (R(3,24) to R(3,49); R(3,3,9) to R(3,3,15)), and compositions of
-smaller colourings for three or more colours (Courties: R(3,5,5) >= 140 and others). The recipe behind most two-colour records: take the
+smaller colourings for three or more colours (Courties: R(3,5,5) >= 140 and others), and copy
+constructions that blow up a record graph (five copies of a (3,k)-graph give R(5,k+3) >= 5(R(3,k) - 1) + 1,
+see `certificates/copy_constructions.md`). The recipe behind most two-colour records: take the
 published record graph, add one vertex, repair by local search. The `ramsey-witnesses`
 project (github.com/chrispbsmolen/ramsey-witnesses) re-checks a public witness graph for
 every bound in the survey.
@@ -435,6 +442,17 @@ has a gap. The numbers come from 2 to 10 minute runs on a 2-core VM; a desktop w
 
 **Contributions available now**
 
+* **R(5,20) >= 461, R(5,21) >= 501, R(5,22) >= 526, R(5,25) >= 651, R(5,26) >= 701 and
+  R(5,27) >= 751.** `certificates/R5-*.g6` are five-copy lifts of published (3,k)-graphs: a
+  pentagon in each fiber, all 25 edges for an edge of the base, a shifted matching otherwise.
+  They have no K5 and independence number alpha + 3, so R(5,k+3) >= 5(R(3,k) - 1) + 1. The
+  first three beat entries of the survey's main table (424, 441, 492) and the best values
+  posted since (441, 449, 507). Proofs, sources and the checks are in
+  `certificates/copy_constructions.md`; `python certificates/check_copies.py` repeats them.
+* **R(3,3,26) >= 841.** `certificates/R3-3-26_n840.g6` (three graph6 lines: red, white, blue)
+  is Beisel's six-copy construction (2026 draft, Theorem 1) applied to the 140-vertex R(3,23)
+  graph; the survey's formula gives 637, and the same construction gives 829 from the survey's
+  R(3,23) >= 139.
 * **R(3,23) >= 141.** `certificates/R3-23_n140.g6` is a graph on 140 vertices with no
   triangle and no independent set of 23 vertices, two more than the survey's 139. It extends
   `certificates/R3-23_n139.g6` (R(3,23) >= 140), which was built from the 150-vertex R(3,24)
@@ -502,7 +520,12 @@ below the circulants, so it is not included.
   literature; their one new contribution is a public witness for R(3,23) >= 139. The R(3,23)
   witnesses on 139 and 140 vertices in `certificates/` were obtained by editing published
   graphs (see their certificates); `surgery` now reproduces that kind of edit, but has not
-  gone beyond 140 vertices for R(3,23). The unmatched records above have no colouring in any
+  gone beyond 140 vertices for R(3,23). The R(5,k) and R(3,3,26) certificates come from copy
+  constructions, not from the search.
+* **Large certificates are checked through their construction.** The C core handles at most
+  512 vertices, and counting independent sets of 20 or more vertices in graphs this large is
+  out of reach anyway, so `verify` cannot check the copy-construction certificates (460 to 840
+  vertices). `certificates/check_copies.py` checks them instead. The unmatched records above have no colouring in any
   of the symmetric spaces the catalogue could decide, and local search stalls a few
   violations short on the closest ones.
 * **Breadth costs time.** A winning space usually needs about a second of search of its

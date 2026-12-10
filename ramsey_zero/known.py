@@ -8,7 +8,7 @@ the search cannot know by itself:
   * a colouring it found would BEAT the best published lower bound (worth double-checking
     against the current literature and reporting).
 
-State of 2 December 2026.  Sources:
+State of 10 December 2026.  Sources:
   S. Radziszowski, "Small Ramsey Numbers", Electronic J. Combinatorics, Dynamic Survey DS1,
     revision 18 (24 April 2026) -- the base for everything not listed below;
   A. Nagda, P. Raghavan, A. Thakurta, arXiv:2603.09172 (AlphaEvolve, March-April 2026):
@@ -35,6 +35,13 @@ State of 2 December 2026.  Sources:
   E. Kuznetsov, witnesses accepted by ramsey-witnesses (22 Nov 2026): R(4,16) >= 178,
     R(5,13) >= 235, R(5,15) >= 292, R(5,16) >= 323;
   ramsey-witnesses (29 Nov 2026): R(3,3,3,7) >= 259, built from a survey construction;
+  J. A. Liu, github.com/jamesal1/ramsey_records (Dec 2026): R(5,19) >= 421 (circulant on 420),
+    R(5,23) >= 611 (circulant on 610);
+  five-copy (pentagon) lifts of published (3,k)-graphs, in this repository as
+    certificates/R5-*.g6 (Dec 2026; see certificates/copy_constructions.md): R(5,20) >= 461,
+    R(5,21) >= 501, R(5,22) >= 526, R(5,25) >= 651, R(5,26) >= 701, R(5,27) >= 751;
+  C. J. Beisel's six-copy construction (2026 draft, Theorem 1) applied to the 140-vertex
+    R(3,23) graphs: R(3,3,26) >= 841, certificates/R3-3-26_n840.g6 (Dec 2026);
   L. Dauth, ramsey-neighbourhood-counting (Oct 2026): R(3,3,k) for k = 9, 11..15;
   L. Boza, arXiv:2603.10851 (March 2026): R(4,4,4) <= 229, R(3,4,5) <= 157, R(3,3,6) <= 91;
   V. Angeltveit, Electron. J. Combin. 32(4) P4.30 (2025): R(3,10) <= 41.
@@ -50,7 +57,7 @@ Keys are sorted tuples of the forbidden clique sizes.
 """
 from __future__ import annotations
 
-SURVEY = "Radziszowski's survey DS1.18 (April 2026) and results posted up to 2 December 2026"
+SURVEY = "Radziszowski's survey DS1.18 (April 2026) and results posted up to 10 December 2026"
 
 # exact values: lower == upper
 _EXACT = {
@@ -71,7 +78,8 @@ LOWER = {
     # R(5,k)
     (5, 5): 43, (5, 6): 59, (5, 7): 80, (5, 8): 101, (5, 9): 133, (5, 10): 149, (5, 11): 183,
     (5, 12): 203, (5, 13): 235, (5, 14): 267, (5, 15): 292, (5, 16): 323, (5, 17): 388, (5, 18): 396,
-    (5, 19): 411, (5, 20): 424, (5, 21): 445, (5, 22): 492,
+    (5, 19): 421, (5, 20): 461, (5, 21): 501, (5, 22): 526, (5, 23): 611, (5, 25): 651, (5, 26): 701,
+    (5, 27): 751,
     # R(6,k), R(7,k), R(8,k)
     (6, 6): 102, (6, 7): 115, (6, 8): 135, (6, 9): 183, (6, 10): 204, (6, 11): 262, (6, 12): 294,
     (6, 13): 347, (6, 14): 401, (6, 15): 401, (6, 16): 454,
@@ -81,7 +89,7 @@ LOWER = {
     # three colours
     (3, 3, 5): 45, (3, 3, 6): 61, (3, 3, 7): 85, (3, 3, 8): 103, (3, 3, 9): 133, (3, 3, 10): 150,
     (3, 3, 11): 183, (3, 3, 12): 203, (3, 3, 13): 232, (3, 3, 14): 267, (3, 3, 15): 278,
-    (3, 3, 16): 293,
+    (3, 3, 16): 293, (3, 3, 26): 841,
     (3, 4, 4): 55, (3, 4, 5): 89, (3, 4, 6): 117, (3, 4, 7): 152, (3, 4, 8): 193, (3, 4, 9): 242,
     (3, 5, 5): 140, (3, 5, 6): 192, (3, 5, 7): 267, (3, 6, 6): 338,
     (4, 4, 4): 128, (4, 5, 5): 241, (5, 5, 5): 454,
