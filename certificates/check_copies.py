@@ -37,6 +37,7 @@ FIVE = [  # certificate, base graph, k: the base has no independent k-set
     ("R5-20_n460.g6", "bases/R3-17_n92.g6", 17),
     ("R5-21_n500.g6", "bases/R3-18_n100.g6", 18),
     ("R5-22_n525.g6", "R3-19_n105.txt", 19),
+    ("R5-22_n540.g6", "bases/R3-19_n108.g6", 19),
     ("R5-25_n650.g6", "bases/R3-22_n130.g6", 22),
     ("R5-26_n700.g6", "R3-23_n140.g6", 23),
     ("R5-26_n700_surgery.g6", "R3-23_n140_surgery.g6", 23),

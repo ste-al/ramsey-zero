@@ -8,7 +8,7 @@ the search cannot know by itself:
   * a colouring it found would BEAT the best published lower bound (worth double-checking
     against the current literature and reporting).
 
-State of 10 December 2026.  Sources:
+State of 11 December 2026.  Sources:
   S. Radziszowski, "Small Ramsey Numbers", Electronic J. Combinatorics, Dynamic Survey DS1,
     revision 18 (24 April 2026) -- the base for everything not listed below;
   A. Nagda, P. Raghavan, A. Thakurta, arXiv:2603.09172 (AlphaEvolve, March-April 2026):
@@ -36,10 +36,13 @@ State of 10 December 2026.  Sources:
     R(5,13) >= 235, R(5,15) >= 292, R(5,16) >= 323;
   ramsey-witnesses (29 Nov 2026): R(3,3,3,7) >= 259, built from a survey construction;
   J. A. Liu, github.com/jamesal1/ramsey_records (Dec 2026): R(5,19) >= 421 (circulant on 420),
-    R(5,23) >= 611 (circulant on 610);
+    R(5,23) >= 611 (circulant on 610), R(3,19) >= 109 (Cayley graph on 108 vertices),
+    R(3,26) >= 166, R(3,27) >= 177, R(3,30) >= 201, R(3,31) >= 211, R(3,32) >= 221,
+    R(3,34) >= 241, R(3,37) >= 273, R(3,39) >= 295;
   five-copy (pentagon) lifts of published (3,k)-graphs, in this repository as
     certificates/R5-*.g6 (Dec 2026; see certificates/copy_constructions.md): R(5,20) >= 461,
-    R(5,21) >= 501, R(5,22) >= 526, R(5,25) >= 651, R(5,26) >= 701, R(5,27) >= 751;
+    R(5,21) >= 501, R(5,22) >= 541 (from Liu's R(3,19) graph), R(5,25) >= 651, R(5,26) >= 701,
+    R(5,27) >= 751;
   C. J. Beisel's six-copy construction (2026 draft, Theorem 1) applied to the 140-vertex
     R(3,23) graphs: R(3,3,26) >= 841, certificates/R3-3-26_n840.g6 (Dec 2026);
   L. Dauth, ramsey-neighbourhood-counting (Oct 2026): R(3,3,k) for k = 9, 11..15;
@@ -57,7 +60,7 @@ Keys are sorted tuples of the forbidden clique sizes.
 """
 from __future__ import annotations
 
-SURVEY = "Radziszowski's survey DS1.18 (April 2026) and results posted up to 10 December 2026"
+SURVEY = "Radziszowski's survey DS1.18 (April 2026) and results posted up to 11 December 2026"
 
 # exact values: lower == upper
 _EXACT = {
@@ -69,7 +72,7 @@ _EXACT = {
 LOWER = {
     # R(3,k)
     (3, 10): 40, (3, 11): 47, (3, 12): 53, (3, 13): 61, (3, 14): 67, (3, 15): 74,
-    (3, 16): 82, (3, 17): 93, (3, 18): 101, (3, 19): 106, (3, 20): 111, (3, 21): 122,
+    (3, 16): 82, (3, 17): 93, (3, 18): 101, (3, 19): 109, (3, 20): 111, (3, 21): 122,
     (3, 22): 131, (3, 23): 141,
     # R(4,k)
     (4, 6): 36, (4, 7): 49, (4, 8): 59, (4, 9): 73, (4, 10): 92, (4, 11): 102, (4, 12): 128,
@@ -78,7 +81,7 @@ LOWER = {
     # R(5,k)
     (5, 5): 43, (5, 6): 59, (5, 7): 80, (5, 8): 101, (5, 9): 133, (5, 10): 149, (5, 11): 183,
     (5, 12): 203, (5, 13): 235, (5, 14): 267, (5, 15): 292, (5, 16): 323, (5, 17): 388, (5, 18): 396,
-    (5, 19): 421, (5, 20): 461, (5, 21): 501, (5, 22): 526, (5, 23): 611, (5, 25): 651, (5, 26): 701,
+    (5, 19): 421, (5, 20): 461, (5, 21): 501, (5, 22): 541, (5, 23): 611, (5, 25): 651, (5, 26): 701,
     (5, 27): 751,
     # R(6,k), R(7,k), R(8,k)
     (6, 6): 102, (6, 7): 115, (6, 8): 135, (6, 9): 183, (6, 10): 204, (6, 11): 262, (6, 12): 294,
@@ -103,6 +106,9 @@ LOWER.update({(3, n): v for n, v in {
     24: 151, 25: 160, 26: 163, 27: 172, 28: 181, 29: 194, 30: 199, 31: 210, 32: 219, 33: 230,
     34: 239, 35: 253, 36: 261, 37: 272, 38: 281, 39: 294, 40: 305, 41: 317, 42: 327, 43: 340,
     44: 348, 45: 364, 46: 371, 47: 385, 48: 391, 49: 411}.items()})
+# larger graphs since then, J. A. Liu (Dec 2026)
+LOWER.update({(3, 26): 166, (3, 27): 177, (3, 30): 201, (3, 31): 211, (3, 32): 221, (3, 34): 241,
+              (3, 37): 273, (3, 39): 295})
 
 UPPER = {
     (3, 10): 41, (3, 11): 50, (3, 12): 59, (3, 13): 68, (3, 14): 77, (3, 15): 87, (3, 16): 97,

@@ -11,11 +11,12 @@ out of reach anyway.
 |---|---|---|---|---|---|
 | `R5-20_n460.g6` | R(5,20) >= 461 | 460 | 35,850 | `bases/R3-17_n92.g6` | 441 (James A. Liu); survey 424 |
 | `R5-21_n500.g6` | R(5,21) >= 501 | 500 | 41,750 | `bases/R3-18_n100.g6` | 449 (James A. Liu); survey 441 |
-| `R5-22_n525.g6` | R(5,22) >= 526 | 525 | 46,725 | `R3-19_n105.txt` | 507 (James A. Liu); survey 492 |
+| `R5-22_n525.g6` | R(5,22) >= 526 | 525 | 46,725 | `R3-19_n105.txt` | 507 (James A. Liu); survey 492. Superseded by the next row |
+| `R5-22_n540.g6` | R(5,22) >= 541 | 540 | 47,790 | `bases/R3-19_n108.g6` | 526 (the row above, 11 Dec 2026); 507 (James A. Liu); survey 492 |
 | `R5-25_n650.g6` | R(5,25) >= 651 | 650 | 69,875 | `bases/R3-22_n130.g6` | 632 (James A. Liu); not in the survey table |
 | `R5-26_n700.g6` | R(5,26) >= 701 | 700 | 78,470 | `R3-23_n140.g6` | 639 (632 + 7); not in the survey table |
 | `R5-26_n700_surgery.g6` | R(5,26) >= 701 | 700 | 78,450 | `R3-23_n140_surgery.g6` | the same |
-| `R5-27_n750.g6` | R(5,27) >= 751 | 750 | 89,625 | `bases/R3-24_n150.g6` | 653 (611 + 43 - 1); not in the survey table |
+| `R5-27_n750.g6` | R(5,27) >= 751 | 750 | 89,625 | `bases/R3-24_n150.g6` | 661 (4 x 166 - 3 by 2.3(i), with James A. Liu's R(3,26) >= 166); not in the survey table |
 | `R3-3-26_n840.g6` | R(3,3,26) >= 841 | 840 | 52,416 / 50,904 / 249,060 | `R3-23_n140.g6` | 637 listed (survey 6.2(g)); 829 by Beisel's theorem with R(3,23) >= 139 |
 | `R3-3-26_n840_surgery.g6` | R(3,3,26) >= 841 | 840 | 52,380 / 50,910 / 249,090 | `R3-23_n140_surgery.g6` | the same |
 
@@ -54,7 +55,8 @@ the rest.
 
 The construction was first used for the R(5,26) >= 701 certificates, made from the two
 140-vertex R(3,23) graphs of this repository. Applied to other published (3,k)-graphs it gives
-the other five-copy rows of the table.
+the other five-copy rows of the table. `R5-22_n540.g6` (11 December 2026) applies it to James
+A. Liu's 108-vertex R(3,19) graph.
 
 ## Six copies: R(3,3,k+3) >= 6(R(3,k) - 1) + 1
 
@@ -83,7 +85,10 @@ count (triangles inside the common neighbourhood of every edge) gave 0; for the 
 files, the colours partition the pairs and red and white have no triangle; an explicit
 independent set or blue clique of size a + 3 is present; the counting lemmas were checked by
 brute force over all label patterns, and the five-copy statement also exactly on 120 random
-triangle-free graphs of 3 to 20 vertices.
+triangle-free graphs of 3 to 20 vertices. `R5-22_n540.g6` had the same checks on 11 December
+2026: its base equals Liu's published file byte for byte, and its independence number 18 was
+found by RamseyZero's search and again by igraph's Cliquer on the complement; the K5 search
+met 2,301,910 K4s, as many as the second count.
 
 ## Base graphs
 
@@ -92,6 +97,7 @@ triangle-free graphs of 3 to 20 vertices.
 | `bases/R3-17_n92.g6` | Nagda, Raghavan and Thakurta (AlphaEvolve), arXiv:2603.09172: `R(3, 17) >= 93.txt` in google-research's ramsey_number_bounds | CC BY 4.0 |
 | `bases/R3-18_n100.g6` | Rustem Galyavin, Zenodo, 16 November 2026 (accepted by the Ramsey Witnesses register) | CC BY 4.0 |
 | `R3-19_n105.txt` | RamseyZero | MIT |
+| `bases/R3-19_n108.g6` | James A. Liu, "New lower bounds for small Ramsey numbers" (dataset), github.com/jamesal1/ramsey_records: `graphs/K3_K19_n108.g6` at commit 5ea9f99, unchanged; a 17-regular Cayley graph on SmallGroup(108,3), R(3,19) >= 109 | Apache-2.0, text in `bases/LICENSE-Apache-2.0.txt`. `R5-22_n540.g6` is derived from it by the five-copy construction |
 | `bases/R3-22_n130.g6` | circulant on Z130 with S = {2,12,13,16,20,30,34,38,39,44,65}: Wu, Su, Luo and Xu, Electron. J. Combin. 17 (2010) N25 | published construction |
 | `R3-23_n140.g6`, `R3-23_n140_surgery.g6` | RamseyZero | MIT |
 | `bases/R3-24_n150.g6` | circulant on Z150 with distances {5,15,18,24,25,26,32,60,68,70,74}: Coniglio et al., arXiv:2608.18769, Table 7 | published construction |
@@ -102,6 +108,7 @@ triangle-free graphs of 3 to 20 vertices.
 895b9049d6bc4964abd5646e01331bb371b8bd38de729a43e62e391028562586  R5-20_n460.g6
 2ac6607d19a1320a8124fb93165475b8f08529832c04b09a21e5d0f09b845a3e  R5-21_n500.g6
 01964b3b3874e0bf9f1eafbcc3ba0944fa409e73a0f6ad65f50d8721021cea26  R5-22_n525.g6
+cf8e0b3b3366ead62fccd1dd9255b81d2c7aa1754465a152911367e340e39dd6  R5-22_n540.g6
 03e1e5ae20bd1f71004e3be8b170ce7ca1f3386b8ba44ab88598e91e027a3c46  R5-25_n650.g6
 16ce3934b3c1fe4dfa54f0731593f32366b79fa77184e238ffd40db27b02e263  R5-26_n700.g6
 ced05572e5ea9c5d62eccf47840c5038308953e240f02633080c9892c89eb3bd  R5-26_n700_surgery.g6

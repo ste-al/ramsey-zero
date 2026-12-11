@@ -63,7 +63,7 @@ in `certificates/`, each re-checked by the independent verifier.
 |---|---|---|---|
 | R(3,16) >= 82 | 81 | 1.4 | Z27 x Z3 |
 | R(3,17) >= 92 (the record until May 2026, now 93) | 91 | 11.8 | circulant |
-| R(3,19) >= 106 | 105 | 27.8 with two workers | circulant |
+| R(3,19) >= 106 (the record until Dec 2026, now 109) | 105 | 27.8 with two workers | circulant |
 | R(3,20) >= 111 | 110 | 18.2 | Z11:Z10 (a Frobenius group) |
 | R(4,9) >= 73 | 72 | 29.9 | two blocks of Z3:Z12 |
 | R(4,10) >= 92 | 91 | 39.0 | circulant |
@@ -71,7 +71,7 @@ in `certificates/`, each re-checked by the independent verifier.
 | R(3,3,5) >= 45 | 44 | 0.1 | circulant |
 | R(3,4,4) >= 55 | 54 | 1.4 | circulant |
 
-Together with the five in the benchmark, that is 13 current record sizes. On one core,
+Together with the five in the benchmark, that is 12 current record sizes. On one core,
 R(3,19) took 127 s in one run and was not found within 120 s in another. Multi-hour `climb`
 runs on a desktop have also matched R(3,10) >= 40 (39 vertices) and R(4,6) >= 36 (35
 vertices), two of the hardest small records.
@@ -364,7 +364,7 @@ of it was blocked at once, but `0-69` was not. For R(3,28) on 181 vertices from 
 12 deletions inside it work. Larger sets take longer per step, and the final proof that a
 graph has no independent k-set grows with the graph (about 1 minute at 140 vertices).
 
-## Status of the problem (10 December 2026)
+## Status of the problem (11 December 2026)
 
 From Radziszowski's dynamic survey DS1.18 (24 April 2026) and everything posted since that
 could be traced to a paper or a public witness file. `ramsey_zero/known.py` holds the same
@@ -380,10 +380,10 @@ values with sources; the program uses them only for reporting.
 | R(3,14), R(3,15), R(3,16) | 67, 74, 82 | 77, 87, 97 | |
 | R(3,17) | 93 | 109 | lower bound: Wang, May 2026 (92 had stood since 1994) |
 | R(3,18) | 101 | 120 | lower bound: Galyavin, Nov 2026, extending AlphaEvolve's 99-vertex graph |
-| R(3,19), R(3,20) | 106, 111 | 132, 145 | |
+| R(3,19), R(3,20) | 109, 111 | 132, 145 | R(3,19): a Cayley graph on 108 vertices, James A. Liu, Dec 2026 (survey: 106) |
 | R(3,21), R(3,22) | 122, 131 | 157, 171 | |
 | R(3,23) | 141 | 185 | 140-vertex graph in `certificates/R3-23_n140.g6` (30 Nov 2026; survey: 139) |
-| R(3,24) ... R(3,49) | 151 ... 411 | | circulants, Coniglio et al., Aug 2026 |
+| R(3,24) ... R(3,49) | 151 ... 411 | | circulants, Coniglio et al., Aug 2026; James A. Liu raised R(3,26), R(3,27), R(3,30), R(3,31), R(3,32), R(3,34), R(3,37) and R(3,39) by 1 to 5 (Dec 2026) |
 | R(4,6) | 36 | 40 | 37 graphs on 35 vertices known (Exoo 2012), "there could be more" |
 | R(4,7), R(4,8), R(4,9) | 49, 59, 73 | 58, 79, 105 | |
 | R(4,10), R(4,11), R(4,12) | 92, 102, 128 | 135, 170, 210 | |
@@ -393,7 +393,7 @@ values with sources; the program uses them only for reporting.
 | R(5,5) | 43 | 46 | conjectured to be 43 |
 | R(5,6), R(5,7), R(5,8) | 59, 80, 101 | 85, 133, 193 | |
 | R(5,19), R(5,23) | 421, 611 | | circulants on 420 and 610, James A. Liu, Dec 2026 (survey: 411, 521) |
-| R(5,20), R(5,21), R(5,22) | 461, 501, 526 | | five copies of published R(3,17), R(3,18), R(3,19) graphs, `certificates/` (Dec 2026; survey: 424, 441, 492) |
+| R(5,20), R(5,21), R(5,22) | 461, 501, 541 | | five copies of published R(3,17), R(3,18), R(3,19) graphs, `certificates/` (Dec 2026; survey: 424, 441, 492) |
 | R(5,25), R(5,26), R(5,27) | 651, 701, 751 | | five copies of R(3,22), R(3,23), R(3,24) graphs, `certificates/` (Dec 2026; not in the survey table) |
 | R(6,6), R(6,7) | 102, 115 | 160, 270 | |
 | R(6,8) | 135 | 423 | lower bound: Cremer, Oct 2026 |
@@ -442,13 +442,15 @@ has a gap. The numbers come from 2 to 10 minute runs on a 2-core VM; a desktop w
 
 **Contributions available now**
 
-* **R(5,20) >= 461, R(5,21) >= 501, R(5,22) >= 526, R(5,25) >= 651, R(5,26) >= 701 and
+* **R(5,20) >= 461, R(5,21) >= 501, R(5,22) >= 541, R(5,25) >= 651, R(5,26) >= 701 and
   R(5,27) >= 751.** `certificates/R5-*.g6` are five-copy lifts of published (3,k)-graphs: a
   pentagon in each fiber, all 25 edges for an edge of the base, a shifted matching otherwise.
   They have no K5 and independence number alpha + 3, so R(5,k+3) >= 5(R(3,k) - 1) + 1. The
   first three beat entries of the survey's main table (424, 441, 492) and the best values
-  posted since (441, 449, 507). Proofs, sources and the checks are in
-  `certificates/copy_constructions.md`; `python certificates/check_copies.py` repeats them.
+  posted since (441, 449, 507). R(5,22) >= 541 (`R5-22_n540.g6`, 11 Dec 2026) lifts James A.
+  Liu's 108-vertex R(3,19) graph and replaces the 525-vertex lift. Proofs, sources and the
+  checks are in `certificates/copy_constructions.md`; `python certificates/check_copies.py`
+  repeats them.
 * **R(3,3,26) >= 841.** `certificates/R3-3-26_n840.g6` (three graph6 lines: red, white, blue)
   is Beisel's six-copy construction (2026 draft, Theorem 1) applied to the 140-vertex R(3,23)
   graph; the survey's formula gives 637, and the same construction gives 829 from the survey's
