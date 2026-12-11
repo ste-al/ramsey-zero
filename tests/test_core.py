@@ -755,6 +755,51 @@ def test_vertex_specs():
     assert G.shape == (13, 13) and G.sum() == 13 * 4 and is_circulant(G)
 
 
+def test_symmetry_reduced_alpha_proofs():
+    """certificates/alpha_proofs.py agrees with plain complete search (circulants and dihedral Cayley graphs)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "certificates"))
+    import alpha_proofs as ap
+    from ramsey_zero.core import find_independent_set
+    rng = np.random.default_rng(4)
+
+    def alpha(A):
+        a = 1
+        while find_independent_set(A, a + 1) is not None:
+            a += 1
+        return a
+
+    for _ in range(25):                                    # circulants: translation and reflection generate
+        n = int(rng.integers(12, 45))
+        S = set()
+        for d in rng.choice(np.arange(1, n // 2 + 1), size=int(rng.integers(1, max(2, n // 8))), replace=False):
+            S |= {int(d), n - int(d)}
+        A = ap.circulant_graph(n, S)
+        gens = [[(x + 1) % n for x in range(n)], [(-x) % n for x in range(n)]]
+        a = alpha(A)
+        for k in (a, a + 1):
+            if k >= 3:
+                want = "FOUND" if k <= a else "PROVED"
+                assert ap.circulant(n, sorted(S), k) == want and ap.vertex_transitive(A, k, gens) == want
+    for m in (5, 7, 9, 12):                                # dihedral group: vertex r + m f, left multiplication
+        mul = lambda a, b: ((a[0] + (b[0] if a[1] == 0 else -b[0])) % m, (a[1] + b[1]) % 2)
+        el = [(r, f) for f in (0, 1) for r in range(m)]
+        idx = {e: i for i, e in enumerate(el)}
+        gens = [[idx[mul(g, e)] for e in el] for g in ((1, 0), (0, 1))]
+        for _ in range(6):
+            S = set()
+            for i in rng.choice(np.arange(1, 2 * m), size=int(rng.integers(1, 4)), replace=False):
+                s = el[int(i)]
+                S |= {s, ((-s[0]) % m, 0) if s[1] == 0 else s}
+            A = np.zeros((2 * m, 2 * m), dtype=np.int8)
+            for x in el:
+                for s in S:
+                    A[idx[x], idx[mul(x, s)]] = 1
+            a = alpha(A)
+            for k in (a, a + 1):
+                if k >= 3:
+                    assert ap.vertex_transitive(A, k, gens) == ("FOUND" if k <= a else "PROVED")
+
+
 if __name__ == "__main__":
     import time
     for name, fn in list(globals().items()):

@@ -42,7 +42,8 @@ State of 11 December 2026.  Sources:
   five-copy (pentagon) lifts of published (3,k)-graphs, in this repository as
     certificates/R5-*.g6 (Dec 2026; see certificates/copy_constructions.md): R(5,20) >= 461,
     R(5,21) >= 501, R(5,22) >= 541 (from Liu's R(3,19) graph), R(5,25) >= 651, R(5,26) >= 701,
-    R(5,27) >= 751;
+    R(5,27) >= 751, and R(5,l) >= 5(R(3,l-3) - 1) + 1 for 28 <= l <= 52 from the R(3,k) graphs of
+    Coniglio et al. and J. A. Liu (11 Dec 2026);
   C. J. Beisel's six-copy construction (2026 draft, Theorem 1) applied to the 140-vertex
     R(3,23) graphs: R(3,3,26) >= 841, certificates/R3-3-26_n840.g6 (Dec 2026);
   L. Dauth, ramsey-neighbourhood-counting (Oct 2026): R(3,3,k) for k = 9, 11..15;
@@ -109,6 +110,8 @@ LOWER.update({(3, n): v for n, v in {
 # larger graphs since then, J. A. Liu (Dec 2026)
 LOWER.update({(3, 26): 166, (3, 27): 177, (3, 30): 201, (3, 31): 211, (3, 32): 221, (3, 34): 241,
               (3, 37): 273, (3, 39): 295})
+# R(5,l) >= 5(R(3,l-3) - 1) + 1: five copies of those graphs, certificates/R5-<l>_n*.g6 (11 Dec 2026)
+LOWER.update({(5, l): 5 * (LOWER[(3, l - 3)] - 1) + 1 for l in range(28, 53)})
 
 UPPER = {
     (3, 10): 41, (3, 11): 50, (3, 12): 59, (3, 13): 68, (3, 14): 77, (3, 15): 87, (3, 16): 97,

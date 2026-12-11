@@ -395,6 +395,7 @@ values with sources; the program uses them only for reporting.
 | R(5,19), R(5,23) | 421, 611 | | circulants on 420 and 610, James A. Liu, Dec 2026 (survey: 411, 521) |
 | R(5,20), R(5,21), R(5,22) | 461, 501, 541 | | five copies of published R(3,17), R(3,18), R(3,19) graphs, `certificates/` (Dec 2026; survey: 424, 441, 492) |
 | R(5,25), R(5,26), R(5,27) | 651, 701, 751 | | five copies of R(3,22), R(3,23), R(3,24) graphs, `certificates/` (Dec 2026; not in the survey table) |
+| R(5,28) ... R(5,52) | 796 ... 2051 | | five copies of the R(3,25) ... R(3,49) graphs of Coniglio et al. and James A. Liu, `certificates/` (11 Dec 2026; not in the survey table) |
 | R(6,6), R(6,7) | 102, 115 | 160, 270 | |
 | R(6,8) | 135 | 423 | lower bound: Cremer, Oct 2026 |
 
@@ -451,6 +452,13 @@ has a gap. The numbers come from 2 to 10 minute runs on a 2-core VM; a desktop w
   Liu's 108-vertex R(3,19) graph and replaces the 525-vertex lift. Proofs, sources and the
   checks are in `certificates/copy_constructions.md`; `python certificates/check_copies.py`
   repeats them.
+* **R(5,28) >= 796 up to R(5,52) >= 2051.** The same lift of the R(3,25) ... R(3,49) graphs
+  of Coniglio et al. (circulants) and James A. Liu (Cayley graphs), 795 to 2050 vertices,
+  25 certificates in `certificates/`. The survey has no table entries this far out; each
+  value is 38 to 386 above the best one derivable from published bounds. The independence
+  number of a base this large needs a symmetry-reduced search (`certificates/alpha_proofs.py`);
+  see `copy_constructions.md` for which bases it finished here and which rest on the check
+  published with the graph.
 * **R(3,3,26) >= 841.** `certificates/R3-3-26_n840.g6` (three graph6 lines: red, white, blue)
   is Beisel's six-copy construction (2026 draft, Theorem 1) applied to the 140-vertex R(3,23)
   graph; the survey's formula gives 637, and the same construction gives 829 from the survey's
@@ -526,7 +534,7 @@ below the circulants, so it is not included.
   constructions, not from the search.
 * **Large certificates are checked through their construction.** The C core handles at most
   512 vertices, and counting independent sets of 20 or more vertices in graphs this large is
-  out of reach anyway, so `verify` cannot check the copy-construction certificates (460 to 840
+  out of reach anyway, so `verify` cannot check the copy-construction certificates (460 to 2050
   vertices). `certificates/check_copies.py` checks them instead. The unmatched records above have no colouring in any
   of the symmetric spaces the catalogue could decide, and local search stalls a few
   violations short on the closest ones.

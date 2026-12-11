@@ -11,25 +11,41 @@ a half.  Edge xy of G: red.  x < y not adjacent: white when same half and positi
 position(x) = 1 (mod 3), blue otherwise.  Red and white have no triangle; the largest blue
 clique has alpha(G) + 3 vertices.
 
-Checks: the base has no triangle and independence number exactly k-1 (complete search); the
-certificate equals the rebuild from its base; no K5 (number of triangles inside the common
-neighbourhood of every edge, which is 10 times the number of K5) or no red / white triangle;
-an explicit independent set or blue clique of size alpha(G) + 3; and the counting lemmas behind
-the upper bounds, by brute force over all label patterns.  RamseyZero's own `verify` command
-cannot check graphs this large (its C counter stops at 512 vertices, and counting independent
-sets of this size is out of reach), so these certificates are checked through their construction.
+Checks: the base has no triangle and independence number exactly k-1; the certificate equals the
+rebuild from its base; no K5 (for every edge u < v, the triangles among the common neighbours
+above v, so each K5 is counted once) or no red / white triangle; an explicit independent set or
+blue clique of size alpha(G) + 3; and the counting lemmas behind the upper bounds, by brute force
+over all label patterns.
 
-usage: python certificates/check_copies.py [--quick]     (--quick skips the K5 counts)
-Takes about 10 minutes in full on one core, most of it the K5 counts and the base proofs.
+The independence number of a base: a plain complete search for the bases up to 150 vertices.  The
+larger bases are listed in bases/bases.json (circulants with their distance sets, Cayley graphs
+with automorphism generators, and an independent (k-1)-set of each); their proofs are the
+symmetry-reduced searches of alpha_proofs.py.  By default only the proofs that took at most five
+minutes here are repeated; --all-proofs runs all of them, including those that took hours here
+and those that did not finish here (for these the independence number rests on the check
+published with the graph).
+
+RamseyZero's own `verify` command cannot check graphs this large (its C counter stops at 512
+vertices, and counting independent sets of this size is out of reach), so these certificates are
+checked through their construction.
+
+usage: python certificates/check_copies.py [--quick] [--all-proofs] [--only TEXT]
+  --quick       skip the K5 counts
+  --all-proofs  run every base proof (hours to days)
+  --only TEXT   check only the certificates whose file name contains TEXT
+Takes about 20 minutes on one core, most of it the base proofs; --all-proofs adds hours.
 """
 import itertools
+import json
 import os
 import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
 import numpy as np  # noqa: E402
+import alpha_proofs  # noqa: E402
 from ramsey_zero.core import find_independent_set  # noqa: E402
 from ramsey_zero.verify import from_graph6, load_coloring  # noqa: E402
 
@@ -42,11 +58,16 @@ FIVE = [  # certificate, base graph, k: the base has no independent k-set
     ("R5-26_n700.g6", "R3-23_n140.g6", 23),
     ("R5-26_n700_surgery.g6", "R3-23_n140_surgery.g6", 23),
     ("R5-27_n750.g6", "bases/R3-24_n150.g6", 24),
-]
+] + [(f"R5-{k + 3}_n{5 * n}.g6", f"bases/R3-{k}_n{n}.g6", k) for k, n in [
+    (25, 159), (26, 165), (27, 176), (28, 180), (29, 193), (30, 200), (31, 210), (32, 220), (33, 229),
+    (34, 240), (35, 252), (36, 260), (37, 272), (38, 280), (39, 294), (40, 304), (41, 316), (42, 326),
+    (43, 339), (44, 347), (45, 363), (46, 370), (47, 384), (48, 390), (49, 410)]]
 SIX = [
     ("R3-3-26_n840.g6", "R3-23_n140.g6", 23),
     ("R3-3-26_n840_surgery.g6", "R3-23_n140_surgery.g6", 23),
 ]
+META = json.load(open(os.path.join(HERE, "bases", "bases.json")))
+QUICK_PROOF = 300  # seconds: proofs that took at most this long here are repeated by default
 
 
 def load_base(path):
@@ -108,14 +129,18 @@ def six_lift(G):
 
 
 def k5_count(H):
-    A = H.astype(np.int64)
+    """Number of K5: for every edge u < v, the triangles among the common neighbours above v."""
+    A = np.asarray(H) != 0
+    F = A.astype(np.float64)
     total = 0
-    for u, v in zip(*np.nonzero(np.triu(A, 1))):
-        C = np.nonzero(A[u] & A[v])[0]
-        if len(C) >= 3:
-            B = A[np.ix_(C, C)]
-            total += int(np.einsum("ij,jk,ki->", B, B, B)) // 6
-    return total // 10
+    for u in range(A.shape[0]):
+        Nu = np.nonzero(A[u, u + 1:])[0] + u + 1
+        for v in Nu:
+            C = Nu[(Nu > v) & A[v, Nu]]
+            if len(C) >= 3:
+                B = F[np.ix_(C, C)]
+                total += int(round(((B @ B) * B).sum())) // 6
+    return total
 
 
 def five_lemma():
@@ -143,17 +168,46 @@ def six_lemma():
                    if all(ok(seq[a], seq[b]) for a, b in itertools.combinations(range(m), 2))) for m in range(1, 6)}
 
 
-def check_base(G, k, cache={}):
-    key = G.tobytes()
-    if key not in cache:
+def check_base(G, k, base, all_proofs, cache={}):
+    """(ok, independent (k-1)-set, how alpha was settled, False / "long" / "unproved" when the proof was not run)"""
+    key = (base, all_proofs)
+    if key in cache:
+        return cache[key]
+    tri_ok = triangles(G) == 0
+    meta = META.get(base)
+    if meta is None:                       # small base: plain complete search
         I = find_independent_set(G, k - 1)
-        cache[key] = (triangles(G) == 0 and isinstance(I, list) and find_independent_set(G, k) is None, I)
+        ok = tri_ok and isinstance(I, list) and find_independent_set(G, k) is None
+        cache[key] = (ok, I, "proved by complete search", False)
+        return cache[key]
+    n = G.shape[0]
+    I = meta["independent"]
+    ok = tri_ok and meta["k"] == k and len(set(I)) == k - 1 and not G[np.ix_(I, I)].any()
+    if "circulant" in meta:
+        S = {s % n for s in meta["circulant"]} | {(-s) % n for s in meta["circulant"]}
+        ok = ok and np.array_equal(G, alpha_proofs.circulant_graph(n, S))
+    secs = meta.get("proof_seconds")
+    if not all_proofs and (secs is None or secs > QUICK_PROOF):
+        how = (f"proof not repeated, it took {secs / 60:.0f} min here (--all-proofs runs it)" if secs is not None else
+               f"not proved here; {meta['published_check']} (--all-proofs tries)")
+        cache[key] = (ok, I, how, "long" if secs is not None else "unproved")
+        return cache[key]
+    t = time.time()
+    if "circulant" in meta:
+        status = alpha_proofs.circulant(n, sorted(S), k)
+    else:
+        status = alpha_proofs.vertex_transitive(G, k, meta["generators"])
+    how = f"proved by symmetry-reduced search, {time.time() - t:.0f}s" if status == "PROVED" else f"search: {status}"
+    cache[key] = (ok and status == "PROVED", I, how, False)
     return cache[key]
 
 
 def main():
-    quick = "--quick" in sys.argv[1:]
+    args = sys.argv[1:]
+    quick, all_proofs = "--quick" in args, "--all-proofs" in args
+    only = args[args.index("--only") + 1] if "--only" in args else ""
     failures = 0
+    skipped = {"long": 0, "unproved": 0}
     runs = five_lemma()
     ex = six_lemma()
     print(f"counting lemmas: at most {runs} doubled fibers (five copies); extra blue vertices per half "
@@ -161,25 +215,31 @@ def main():
     lemma_ok = runs == 3 and ex[1] == 2 and all(ex[m] == 1 for m in range(2, 6))
     failures += not lemma_ok
     for name, base, k in FIVE:
+        if only not in name:
+            continue
         t = time.time()
         G = load_base(os.path.join(HERE, base))
-        base_ok, I = check_base(G, k)
+        base_ok, I, how, skip = check_base(G, k, base, all_proofs)
+        if skip:
+            skipped[skip] += 1
         H = np.array(from_graph6(open(os.path.join(HERE, name)).read().split()[0]), dtype=np.int8)
         same = np.array_equal(H, five_lift(G))
         J = []
         for t_, x in enumerate(sorted(I)):
             J += [5 * x + i for i in ([(0, 1), (4, 0), (3, 4)][t_] if t_ < 3 else (3,))]
-        j_ok = len(J) == k + 2 and all(H[u, v] == 0 for u, v in itertools.combinations(J, 2))
+        j_ok = len(J) == k + 2 and not H[np.ix_(J, J)].any()
         k5 = "skipped" if quick else k5_count(H)
         ok = base_ok and same and j_ok and (quick or k5 == 0)
         failures += not ok
-        print(f"{'OK  ' if ok else 'FAIL'} {name}: R(5,{k + 3}) >= {H.shape[0] + 1}; base {base} alpha {k - 1} "
-              f"({'ok' if base_ok else 'FAILED'}); rebuild {'identical' if same else 'DIFFERENT'}; K5: {k5}; "
-              f"independent {k + 2}-set {'ok' if j_ok else 'FAILED'}  ({time.time() - t:.0f}s)", flush=True)
+        print(f"{'OK  ' if ok else 'FAIL'} {name}: R(5,{k + 3}) >= {H.shape[0] + 1}; base {base}, alpha {k - 1}: "
+              f"{how if base_ok else 'FAILED (' + how + ')'}; rebuild {'identical' if same else 'DIFFERENT'}; "
+              f"K5: {k5}; independent {k + 2}-set {'ok' if j_ok else 'FAILED'}  ({time.time() - t:.0f}s)", flush=True)
     for name, base, k in SIX:
+        if only not in name:
+            continue
         t = time.time()
         G = load_base(os.path.join(HERE, base))
-        base_ok, I = check_base(G, k)
+        base_ok, I, how, skip = check_base(G, k, base, all_proofs)
         lines = open(os.path.join(HERE, name)).read().split()
         red, white, blue = (np.array(from_graph6(s), dtype=np.int8) for s in lines)
         r2, w2, b2 = six_lift(G)
@@ -197,7 +257,13 @@ def main():
               f"({'ok' if base_ok else 'FAILED'}); rebuild {'identical' if same else 'DIFFERENT'}; colours partition "
               f"the pairs: {part}; red / white triangles {tri}; blue {k + 2}-clique {'ok' if k_ok else 'FAILED'}  "
               f"({time.time() - t:.0f}s)", flush=True)
-    print("all certificates check out" if not failures else f"{failures} FAILED")
+    if failures:
+        print(f"{failures} FAILED")
+    else:
+        a, b = skipped["long"], skipped["unproved"]
+        notes = [f"{a} long base proof{'s' * (a > 1)} not repeated"] if a else []
+        notes += [f"{b} base{'s rest' if b > 1 else ' rests'} on the check published with {'them' if b > 1 else 'it'}"] if b else []
+        print("all certificates check out" + (f" ({'; '.join(notes)})" if notes else ""))
     return 1 if failures else 0
 
 
